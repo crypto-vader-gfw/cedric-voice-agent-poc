@@ -6,12 +6,18 @@
     <title>Cedric · EspoCRM voice demo</title>
     <meta name="description" content="Talk to Cedric, a voice agent that adds a contact in the EspoCRM demo while you watch." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230f766e'/%3E%3Crect x='8' y='12' width='3' height='8' rx='1.5' fill='%23fff'/%3E%3Crect x='14.5' y='8' width='3' height='16' rx='1.5' fill='%23fff'/%3E%3Crect x='21' y='11' width='3' height='10' rx='1.5' fill='%23fff'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   </head>
   <body>
     <header class="top">
       <div class="brand">
         <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
-          <rect width="32" height="32" rx="9" />
+          <defs>
+            <linearGradient id="mark-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2cc5a8" /><stop offset="1" stop-color="#0b5f58" /></linearGradient>
+          </defs>
+          <rect width="32" height="32" rx="9" fill="url(#mark-g)" />
           <rect class="b" x="8" y="12" width="3" height="8" rx="1.5" />
           <rect class="b" x="14.5" y="8" width="3" height="16" rx="1.5" />
           <rect class="b" x="21" y="11" width="3" height="10" rx="1.5" />

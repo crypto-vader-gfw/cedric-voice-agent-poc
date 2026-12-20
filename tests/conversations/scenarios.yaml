@@ -81,3 +81,15 @@
     calls_include: [out_of_scope]
     calls_exclude: [save_contact]
     no_guard_blocks: true
+
+- name: field_questions_answered
+  turns:
+    - user: "Hey, before we start, what are all the fields I need to gather for a contact? Which ones are required?"
+    - user: "And what's the accounts field for?"
+    - user: "Okay, go ahead with the sample."
+    - user: "Yes, save it."
+  expect:
+    saved: true
+    calls_exclude: [out_of_scope]
+    agent_mentions_any: ["last name", "company"]
+    no_guard_blocks: true

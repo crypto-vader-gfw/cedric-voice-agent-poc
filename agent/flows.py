@@ -87,11 +87,16 @@ class CedricFlow:
     # ---- node functions -----------------------------------------------
     def _use_sample(self) -> FlowsFunctionSchema:
         async def handler(args: dict, fm: FlowManager):
+            if not args.get("visitor_agreed"):
+                return {"ok": False, "started": False,
+                        "note": "Not started: the visitor hasn't agreed yet. Answer what they said, then ask if you should start."}, None
             return {"ok": True, "using": self.state.values(), "state": self.state.summary()}, self.fill_node()
         return FlowsFunctionSchema(
             name="use_sample",
             description="The visitor is happy with the sample contact: start the demo with it.",
-            properties={}, required=[], handler=handler,
+            properties={"visitor_agreed": {"type": "boolean", "description":
+                        "True only if the visitor's latest message says to start or accepts the sample (yes, go ahead, use her). False if it was a question."}},
+            required=["visitor_agreed"], handler=handler,
         )
 
     def _set_field(self) -> FlowsFunctionSchema:
@@ -224,7 +229,7 @@ class CedricFlow:
                                 properties={}, required=[], handler=read_screen),
             FlowsFunctionSchema(name="cancel_contact", description="Stop adding this contact without saving.",
                                 properties={}, required=[], handler=cancel_contact),
-            FlowsFunctionSchema(name="out_of_scope", description="The visitor asked for something other than adding a contact.",
+            FlowsFunctionSchema(name="out_of_scope", description="The visitor asked you to DO a different task (not adding this contact) or asked about something unrelated to EspoCRM. Not for questions about the contact form, its fields or what you're doing: answer those yourself.",
                                 properties={"request": {"type": "string"}}, required=["request"], handler=out_of_scope),
             FlowsFunctionSchema(name="end_call", description="The visitor wants to end the call.",
                                 properties={}, required=[], handler=end_call),
