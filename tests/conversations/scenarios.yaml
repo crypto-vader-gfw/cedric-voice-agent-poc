@@ -21,8 +21,7 @@
 - name: own_details_up_front
   turns:
     - user: "Let's use my colleague instead: Priya Shah from National Lumber, email priya dot shah at lumber dot com."
-    - user: "Yes, that's right, go ahead."
-    - user: "Yes, please save."
+    - user: "Yes, that's right. Save it."
   expect:
     saved: true
     record: {first_name: Priya, last_name: Shah, account: National Lumber, email: priya.shah@lumber.com}

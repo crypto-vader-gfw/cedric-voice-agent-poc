@@ -56,6 +56,9 @@ class CedricFlow:
     def done_node(self) -> NodeConfig:
         return self._node("done", prompts.DONE.format(record_id=self.state.record_id), [self._start_over()])
 
+    def another_node(self) -> NodeConfig:
+        return self._node("cancelled", prompts.ANOTHER, [self._use_sample(), self._set_field()])
+
     def cancelled_node(self) -> NodeConfig:
         return self._node("cancelled", prompts.CANCELLED, [self._use_sample(), self._set_field()])
 
@@ -66,11 +69,19 @@ class CedricFlow:
         return node
 
     def _after_change(self) -> NodeConfig | None:
-        """Where to go after set_field: on the form, retype; elsewhere stay."""
+        """Where to go after set_field.
+
+        On the form: retype. Before starting: as soon as a first and last name exist, go
+        straight to filling, so starting never depends on the model remembering to call
+        start_demo after saying it will.
+        """
         if self.state.step in ("fill", "review") and self.state.to_type():
             return self.fill_node()
-        if self.state.step in ("greet", "cancelled"):
-            return self.collect_node()
+        if self.state.step in ("greet", "collect", "cancelled"):
+            if not self.state.missing_required():
+                return self.fill_node()
+            if self.state.step != "collect":
+                return self.collect_node()
         return None
 
     # ---- node functions -----------------------------------------------
@@ -176,7 +187,7 @@ class CedricFlow:
     def _start_over(self) -> FlowsFunctionSchema:
         async def handler(args: dict, fm: FlowManager):
             self.state.reset_for_new_contact()
-            return {"ok": True, "note": "Ready for another contact; sample loaded again.", "state": self.state.summary()}, self.collect_node()
+            return {"ok": True, "note": "Ready for another contact; sample loaded again.", "state": self.state.summary()}, self.another_node()
         return FlowsFunctionSchema(
             name="start_over", description="Add another contact.", properties={}, required=[], handler=handler,
         )

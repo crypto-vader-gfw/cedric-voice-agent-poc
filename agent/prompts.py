@@ -40,6 +40,9 @@ If they say yes, call save_contact. If they change something, call set_field (it
 DONE = """The contact is saved and verified (record {record_id}). In one or two sentences: say it's saved, that they're looking at the new contact's page, and ask if they'd like to add another one or finish.
 If they want another, call start_over. If they're finished, call end_call."""
 
+ANOTHER = """The visitor wants to add another contact. In one sentence, ask whether to use the sample person again or someone they name.
+Do not start filling until they answer: use_sample for the sample, set_field for their details."""
+
 CANCELLED = """The contact was cancelled and nothing was saved. Say so in one sentence, then ask whether they'd like to start again with the sample person or their own details, or finish.
 Do not start filling again until they say so: use_sample for the sample, set_field for their details, end_call to finish."""
 
