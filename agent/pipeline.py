@@ -33,6 +33,7 @@ from agent.browser.tools import BrowserTools
 from agent.claim_guard import ClaimGuard
 from agent.config import Settings, load_settings
 from agent.flows import CedricFlow
+from agent.interrupts import InterruptWatcher
 from agent.services import make_llm
 from agent.state import CallState
 
@@ -65,7 +66,7 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
         user_params=LLMUserAggregatorParams(vad_analyzer=SileroVADAnalyzer(), user_idle_timeout=s.idle_prompt_seconds),
     )
     rtvi = RTVIProcessor()
-    pipeline = Pipeline([transport.input(), stt, agg.user(), llm, guard, tts, transport.output(), agg.assistant()])
+    pipeline = Pipeline([transport.input(), stt, agg.user(), InterruptWatcher(state), llm, guard, tts, transport.output(), agg.assistant()])
     worker = PipelineWorker(
         pipeline,
         params=PipelineParams(enable_metrics=True, enable_usage_metrics=True),
@@ -121,7 +122,10 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
             return
         crm, cast = crm_holder["crm"], crm_holder["cast"]
         await cast.start()  # only once the pipeline is running
-        tools = BrowserTools(crm, state, notify=notify, tracer=tracer)
+        async def speak(text: str) -> None:
+            await worker.queue_frame(TTSSpeakFrame(text))
+
+        tools = BrowserTools(crm, state, notify=notify, tracer=tracer, speak=speak)
         flow = CedricFlow(state, tools)
         fm = FlowManager(llm=llm, context_aggregator=agg, worker=worker, transport=transport)
         flow_holder.update(flow=flow, fm=fm)
@@ -170,7 +174,7 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
 
     timer = asyncio.create_task(call_timer())
     runner = WorkerRunner(handle_sigint=handle_sigint)
-    runner.add_workers(worker)
+    await runner.add_workers(worker)
     try:
         await runner.run()
     finally:

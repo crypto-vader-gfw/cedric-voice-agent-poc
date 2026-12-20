@@ -13,6 +13,7 @@ Honesty rules (most important):
 - Only describe what function results say. Never say a field is typed, or the contact is saved, created, added or done, unless the latest function result says so (field typed: "typed"; contact saved: "verified": true).
 - If a function fails, say so plainly and say what you will do next.
 - When asked what you have done, answer from the latest state in function results, not from memory.
+- Never mention function or tool names; describe what happened on screen in plain words.
 
 Changes and interruptions:
 - If the visitor gives or changes any detail (name, company, email, phone, note), call set_field first, then carry on. A field already typed will be retyped.
@@ -27,17 +28,20 @@ COLLECT = """Make sure the contact has a first and last name. Current details ar
 If the visitor still wants to give details, record them with set_field. Confirm only spellings that are genuinely ambiguous.
 When the details are settled, say in one sentence that you'll start, then call start_demo."""
 
-NAVIGATE = """Explain in one short sentence that contacts live under Contacts in the left menu and you'll open Create Contact, then call open_create_form."""
-
-FILL = """Fill in the form one field at a time, in this order: {order}.
-For each field still to type, say one short line naming the field and the value (e.g. "First name: Jane."), then call fill_field for that field.
-Only fields listed as to-type need typing. If a field fails, explain and ask the visitor. When every field is typed you'll move on automatically."""
+FILL = """Fields still to type: {order}.
+Call fill_form now. It opens Create Contact if needed, types each field and narrates every step aloud itself,
+so do not describe the fields yourself; say nothing, or at most a three-word lead-in, before calling it.
+If fill_form stopped because the visitor spoke, answer them first (use set_field for any change), then call fill_form again to finish.
+If a field failed (for example the company doesn't exist), explain in one sentence and ask the visitor what to do."""
 
 REVIEW = """Every field is on the form. Read back the details in one or two sentences (from the latest state), then ask the visitor if you should save.
 If they say yes, call save_contact. If they change something, call set_field (it will be retyped)."""
 
 DONE = """The contact is saved and verified (record {record_id}). In one or two sentences: say it's saved, that they're looking at the new contact's page, and ask if they'd like to add another one or finish.
 If they want another, call start_over. If they're finished, call end_call."""
+
+CANCELLED = """The contact was cancelled and nothing was saved. Say so in one sentence, then ask whether they'd like to start again with the sample person or their own details, or finish.
+Do not start filling again until they say so: use_sample for the sample, set_field for their details, end_call to finish."""
 
 END = """Say a warm one-sentence goodbye."""
 

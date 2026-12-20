@@ -4,6 +4,7 @@ returns facts plus a fresh state summary, so the model never has to guess.
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -14,18 +15,35 @@ from agent.browser.espocrm import BrowserActionError, EspoCRM
 from agent.state import ESPO_TEXT_FIELDS, FIELD_LABELS, CallState, FieldStatus
 
 Notify = Callable[[str, dict[str, Any]], Awaitable[None]]
+Speak = Callable[[str], Awaitable[None]]
 
 
 async def _no_notify(_type: str, _data: dict[str, Any]) -> None:
     return None
 
 
+async def _no_speak(_text: str) -> None:
+    return None
+
+
+def spoken(field: str, value: str) -> str:
+    """How a value is read aloud: emails as words, phone digits spaced."""
+    if field == "email":
+        return value.replace("@", " at ").replace(".", " dot ")
+    if field == "phone":
+        return " ".join(value)
+    return value
+
+
 class BrowserTools:
-    def __init__(self, crm: EspoCRM, state: CallState, notify: Notify | None = None, tracer=None):
+    def __init__(self, crm: EspoCRM, state: CallState, notify: Notify | None = None, tracer=None,
+                 speak: Speak | None = None):
         self.crm = crm
         self.state = state
         self.notify = notify or _no_notify
+        self.speak = speak or _no_speak  # narration lines, spoken just before each step
         self.tracer = tracer  # agent.tracing.ToolTracer or None
+        self._lock = asyncio.Lock()  # one browser action at a time (the model may call tools in parallel)
 
     # ---- helpers -------------------------------------------------------
     def _result(self, ok: bool, **facts: Any) -> dict[str, Any]:
@@ -37,7 +55,8 @@ class BrowserTools:
         await self.notify("status", {"status": "working", "action": name})
         started = time.monotonic()
         try:
-            result = await fn()
+            async with self._lock:
+                result = await fn()
         except BrowserActionError as e:
             result = self._result(False, error=str(e), screen=await self._safe_screen())
         except Exception as e:  # Playwright timeouts, crashes
@@ -73,6 +92,62 @@ class BrowserTools:
                     f.status = FieldStatus.HEARD
             return self._result(True, screen="Create Contact form is open", next_field=self._next())
         return await self._run("open_create_form", {}, go)
+
+    async def fill_form(self) -> dict[str, Any]:
+        """Open the form if needed, then type every field still to type, narrating each.
+
+        Stops after the current field if the visitor starts speaking; the result says
+        exactly what is on screen so the agent can answer truthfully.
+        """
+        async def go():
+            self.state.interrupted = False
+            typed: list[str] = []
+            if self.crm.on_create_form() and not self.state.to_type():
+                return self._result(True, typed_now=[], all_typed=self.state.all_typed(), note="Nothing left to type.")
+            if not self.crm.on_create_form():
+                await self.speak("Contacts live under Contacts in the left menu. I'm opening it and clicking Create Contact.")
+                await self.crm.open_create_form()
+                for f in self.state.fields.values():  # a fresh form is empty
+                    if f.status in (FieldStatus.TYPED, FieldStatus.MISMATCH):
+                        f.status = FieldStatus.HEARD
+            for field in list(self.state.to_type()):
+                if self.state.interrupted:
+                    return self._result(True, stopped_because="the visitor spoke", typed_now=typed,
+                                        still_to_type=self.state.to_type())
+                value = self.state.fields[field].value or ""
+                await self.speak(f"{FIELD_LABELS[field].capitalize()}: {spoken(field, value)}.")
+                res = await self._fill_one(field)
+                if not res.get("ok"):
+                    res["typed_now"] = typed
+                    return res
+                typed.append(field)
+            return self._result(True, typed_now=typed, all_typed=self.state.all_typed())
+        return await self._run("fill_form", {}, go)
+
+    async def _fill_one(self, field: str) -> dict[str, Any]:
+        f = self.state.fields[field]
+        label = FIELD_LABELS[field]
+        if field == "account":
+            res = await self.crm.set_account(f.value or "")
+            if res["status"] == "selected":
+                self.state.mark_typed(field, res["value"])
+                return {"ok": True}
+            if res["status"] == "ambiguous":
+                return self._result(False, field=field, ambiguous=res["options"],
+                                    note="Several companies match. Ask which one; then set_field.")
+            if res["status"] == "not_found":
+                return self._result(False, field=field, not_found=f.value,
+                                    note="No company with that name exists in this demo CRM. Tell the visitor and ask for another, or leave it empty.")
+            return self._result(False, field=field, mismatch=res)
+        espo = ESPO_TEXT_FIELDS[field]
+        caption = f"{label.capitalize()}: {f.value}"
+        shown = await self.crm.set_text(espo, f.value or "", caption=caption)
+        if shown != f.value:
+            shown = await self.crm.set_text(espo, f.value or "", caption=caption)
+        self.state.mark_typed(field, shown)
+        if self.state.fields[field].status == FieldStatus.TYPED:
+            return {"ok": True}
+        return self._result(False, field=field, page_shows=shown, note="The page shows something different.")
 
     def _next(self) -> str | None:
         todo = self.state.to_type()

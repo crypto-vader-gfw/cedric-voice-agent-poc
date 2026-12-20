@@ -11,6 +11,7 @@ from agent.config import Settings
 def make_llm(settings: Settings) -> GoogleLLMService:
     return GoogleLLMService(
         api_key=settings.google_api_key,
-        settings=GoogleLLMService.Settings(model=settings.gemini_model, temperature=0.3),
-        system_instruction=prompts.ROLE,
+        settings=GoogleLLMService.Settings(
+            model=settings.gemini_model, temperature=0.3, system_instruction=prompts.ROLE
+        ),
     )

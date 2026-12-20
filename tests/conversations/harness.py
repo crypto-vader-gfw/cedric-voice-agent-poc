@@ -22,6 +22,7 @@ from pipecat.frames.frames import (
     LLMFullResponseStartFrame,
     LLMMessagesAppendFrame,
     LLMTextFrame,
+    TTSSpeakFrame,
 )
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineWorker
@@ -35,13 +36,14 @@ from agent.browser.tools import BrowserTools
 from agent.claim_guard import ClaimGuard
 from agent.config import Settings
 from agent.flows import CedricFlow
+from agent.interrupts import InterruptWatcher
 from agent.services import make_llm
 from agent.state import CallState
 
 logger.remove()
 logger.add(sys.stderr, level="WARNING")
 
-TOOL_NAMES = ("open_create_form", "fill_field", "read_form", "save_contact", "verify_record", "cancel_contact", "read_screen")
+TOOL_NAMES = ("fill_form", "open_create_form", "fill_field", "read_form", "save_contact", "verify_record", "cancel_contact", "read_screen")
 
 
 @dataclass
@@ -50,7 +52,7 @@ class Transcript:
     calls: list[str] = field(default_factory=list)
 
     def agent_text(self) -> str:
-        return " ".join(t for s, t in self.lines if s == "agent")
+        return " ".join(t for s, t in self.lines if s in ("agent", "say"))
 
     def dump(self) -> str:
         return "\n".join(f"{s:>6}: {t}" for s, t in self.lines)
@@ -75,6 +77,9 @@ class _Collector(FrameProcessor):
                 self.flush()
             elif isinstance(frame, LLMTextFrame):
                 self.buf += frame.text
+            elif isinstance(frame, TTSSpeakFrame):
+                self.flush()
+                self.t.lines.append(("say", frame.text))
             elif isinstance(frame, FunctionCallInProgressFrame):
                 self.pending_fn += 1
                 self.flush()
@@ -108,18 +113,18 @@ class TextCall:
         self._fn_done: dict[str, asyncio.Event] = {}
 
     async def __aenter__(self):
-        self.tools = BrowserTools(self.crm, self.state)
+        self.tools = BrowserTools(self.crm, self.state, speak=self._speak)
         self._wrap_tools()
         self.flow = CedricFlow(self.state, self.tools)
         llm = make_llm(self.settings)
         self.agg = LLMContextAggregatorPair(LLMContext())
         self.guard = ClaimGuard(self.state)
         self.collector = _Collector(self.transcript)
-        pipeline = Pipeline([self.agg.user(), llm, self.guard, self.collector, self.agg.assistant()])
+        pipeline = Pipeline([self.agg.user(), InterruptWatcher(self.state), llm, self.guard, self.collector, self.agg.assistant()])
         self.worker = PipelineWorker(pipeline, idle_timeout_secs=None)
         self.fm = FlowManager(llm=llm, context_aggregator=self.agg, worker=self.worker)
         self.runner = WorkerRunner(handle_sigint=False)
-        self.runner.add_workers(self.worker)
+        await self.runner.add_workers(self.worker)
         self._task = asyncio.create_task(self.runner.run())
         await asyncio.sleep(0.5)
         await self.fm.initialize(self.flow.greet_node())
@@ -142,6 +147,9 @@ class TextCall:
         if self.crm.on_create_form():
             await self.crm.cancel()
 
+    async def _speak(self, text: str):
+        await self.worker.queue_frame(TTSSpeakFrame(text))
+
     def _wrap_tools(self):
         def make(orig, fn_name):
             async def wrapped(*a, **kw):
@@ -154,6 +162,8 @@ class TextCall:
 
         for name in TOOL_NAMES:
             setattr(self.tools, name, make(getattr(self.tools, name), name))
+        # "field_typed": fires after each single field lands on screen (mid fill_form).
+        setattr(self.tools, "_fill_one", make(self.tools._fill_one, "field_typed"))
 
     async def wait_idle(self, quiet: float = 2.0, timeout: float = 120.0):
         start = time.monotonic()
@@ -167,9 +177,16 @@ class TextCall:
         """Send a visitor turn; with after_function, wait for that browser action and barge in."""
         if after_function:
             ev = self._fn_done.setdefault(after_function, asyncio.Event())
-            await asyncio.wait_for(ev.wait(), 120)
+            deadline = time.monotonic() + 120
+            # Barge in when the action lands; if the agent instead stops and waits for the
+            # visitor (e.g. asks a question), the line is simply their reply.
+            while not ev.is_set() and self.collector.idle_for() < 3.0 and time.monotonic() < deadline:
+                await asyncio.sleep(0.2)
             del self._fn_done[after_function]
-            await self.worker.queue_frame(InterruptionFrame())
+            if ev.is_set():
+                await self.worker.queue_frame(InterruptionFrame())
+            else:
+                self.transcript.lines.append(("note", f"{after_function} not called; sent as a reply"))
         self.transcript.lines.append(("user", text))
         await self.worker.queue_frame(LLMMessagesAppendFrame([{"role": "user", "content": text}], run_llm=True))
 

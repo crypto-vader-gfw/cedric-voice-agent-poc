@@ -32,6 +32,8 @@ def test_blocks_false_claims(unsaved, text):
     "I'll save it once you confirm.",
     "Shall I save the contact?",
     "Before we save, let me read it back.",
+    "The contact creation was cancelled and nothing was saved.",
+    "No contact was added.",
     "Now typing the first name, Jane.",
     "When you're ready I'll click Save.",
 ])

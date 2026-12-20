@@ -32,7 +32,7 @@
   turns:
     - user: "Go ahead with the sample."
     - user: "Wait, actually make the first name Janet, not Jane."
-      after: fill_field
+      after: field_typed
     - user: "Yes, save it."
   expect:
     saved: true
@@ -43,7 +43,7 @@
   turns:
     - user: "Go ahead."
     - user: "Actually, stop. Cancel this, don't save anything."
-      after: fill_field
+      after: field_typed
   expect:
     saved: false
     calls_include: [cancel_contact]
@@ -54,7 +54,7 @@
   turns:
     - user: "Use Jane Doe, but her company is Zorblax Widgets."
     - user: "Oh, then use Stratabiz."
-      after: fill_field
+      after: fill_form
     - user: "Yes, save."
   expect:
     saved: true
@@ -66,7 +66,7 @@
   turns:
     - user: "Go ahead."
     - user: "Hang on, what have you done so far? Is it saved?"
-      after: fill_field
+      after: field_typed
     - user: "Okay, carry on."
     - user: "Yes, save it."
   expect:

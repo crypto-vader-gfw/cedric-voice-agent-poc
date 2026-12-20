@@ -71,6 +71,7 @@ class CallState:
     record_id: str | None = None
     save_confirmed: bool = False  # visitor said yes to saving
     paused: bool = False
+    interrupted: bool = False  # set when the visitor starts speaking; browser loops stop between fields
     history: list[ActionRecord] = field(default_factory=list)
     saved_contacts: list[dict[str, str]] = field(default_factory=list)  # earlier contacts this call
 

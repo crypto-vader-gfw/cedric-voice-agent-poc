@@ -10,6 +10,7 @@ dependencies = [
     "pillow",
     "python-dotenv",
     "pyyaml",
+    "pipecatcloud>=1.8.0",
 ]
 
 [dependency-groups]

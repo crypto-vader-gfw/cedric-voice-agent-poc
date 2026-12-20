@@ -6,3 +6,4 @@ __pycache__/
 recordings/
 docs/Samples/
 .claude/settings.local.json
+pcc-secrets.env

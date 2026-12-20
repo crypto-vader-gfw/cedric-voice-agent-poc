@@ -46,18 +46,18 @@ class CedricFlow:
     def collect_node(self) -> NodeConfig:
         return self._node("collect", prompts.COLLECT, [self._set_field(), self._start_demo()])
 
-    def navigate_node(self) -> NodeConfig:
-        return self._node("navigate", prompts.NAVIGATE, [self._open_create_form()])
-
     def fill_node(self) -> NodeConfig:
         order = ", ".join(FIELD_LABELS[n] for n in self.state.to_type()) or "nothing left"
-        return self._node("fill", prompts.FILL.format(order=order), [self._fill_field(), self._set_field(), self._read_form()])
+        return self._node("fill", prompts.FILL.format(order=order), [self._fill_form(), self._set_field(), self._read_form()])
 
     def review_node(self) -> NodeConfig:
         return self._node("review", prompts.REVIEW, [self._save_contact(), self._set_field(), self._read_form()])
 
     def done_node(self) -> NodeConfig:
         return self._node("done", prompts.DONE.format(record_id=self.state.record_id), [self._start_over()])
+
+    def cancelled_node(self) -> NodeConfig:
+        return self._node("cancelled", prompts.CANCELLED, [self._use_sample(), self._set_field()])
 
     def end_node(self) -> NodeConfig:
         node = self._node("end", prompts.END, [])
@@ -69,14 +69,14 @@ class CedricFlow:
         """Where to go after set_field: on the form, retype; elsewhere stay."""
         if self.state.step in ("fill", "review") and self.state.to_type():
             return self.fill_node()
-        if self.state.step == "greet":
+        if self.state.step in ("greet", "cancelled"):
             return self.collect_node()
         return None
 
     # ---- node functions -----------------------------------------------
     def _use_sample(self) -> FlowsFunctionSchema:
         async def handler(args: dict, fm: FlowManager):
-            return {"ok": True, "using": self.state.values(), "state": self.state.summary()}, self.navigate_node()
+            return {"ok": True, "using": self.state.values(), "state": self.state.summary()}, self.fill_node()
         return FlowsFunctionSchema(
             name="use_sample",
             description="The visitor is happy with the sample contact: start the demo with it.",
@@ -89,12 +89,11 @@ class CedricFlow:
             if field not in self.state.fields:
                 return {"ok": False, "error": f"unknown field {field}"}, None
             raw = (args.get("value") or "").strip()
-            if field in ("first_name", "last_name") and self.state.fields[field].source == "sample":
-                # A visitor-supplied name replaces the whole sample person, not just one field.
-                self._drop_sample_identity()
             value, unsure = normalise(field, raw) if raw else ("", False)
             was_typed = self.state.fields[field].status in (FieldStatus.TYPED, FieldStatus.MISMATCH)
             self.state.set_value(field, value or None)
+            if field in ("first_name", "last_name"):
+                self._refresh_sample_email()
             self.tools.state.record("set_field", {"field": field, "value": raw}, {"ok": True, "value": value})
             result = {
                 "ok": True, "field": field, "value": value or None,
@@ -115,39 +114,38 @@ class CedricFlow:
             required=["field", "value"], handler=handler,
         )
 
-    def _drop_sample_identity(self) -> None:
-        for n, f in self.state.fields.items():
-            if f.source == "sample" and n in ("first_name", "last_name", "email"):
-                self.state.set_value(n, None, source="sample")
+    def _refresh_sample_email(self) -> None:
+        """The sample email is built from the name; keep it in step when the name changes."""
+        email = self.state.fields["email"]
+        if email.source != "sample" or not email.value:
+            return
+        first = (self.state.fields["first_name"].value or "").lower().replace(" ", "")
+        last = (self.state.fields["last_name"].value or "").lower().replace(" ", "")
+        new = ".".join(x for x in (first, last) if x) + "@" + email.value.split("@")[-1]
+        if new != email.value:
+            self.state.set_value("email", new, source="sample")
 
     def _start_demo(self) -> FlowsFunctionSchema:
         async def handler(args: dict, fm: FlowManager):
             if missing := self.state.missing_required():
                 return {"ok": False, "missing": missing, "note": "Ask for these first.", "state": self.state.summary()}, None
-            return {"ok": True, "state": self.state.summary()}, self.navigate_node()
+            return {"ok": True, "state": self.state.summary()}, self.fill_node()
         return FlowsFunctionSchema(
             name="start_demo", description="Details are settled: start doing it on screen.",
             properties={}, required=[], handler=handler,
         )
 
-    def _open_create_form(self) -> FlowsFunctionSchema:
+    def _fill_form(self) -> FlowsFunctionSchema:
         async def handler(args: dict, fm: FlowManager):
-            res = await self.tools.open_create_form()
-            return res, (self.fill_node() if res["ok"] else None)
-        return FlowsFunctionSchema(
-            name="open_create_form", description="Open Contacts and then Create Contact on screen.",
-            properties={}, required=[], handler=handler,
-        )
-
-    def _fill_field(self) -> FlowsFunctionSchema:
-        async def handler(args: dict, fm: FlowManager):
-            res = await self.tools.fill_field(args.get("field", ""))
+            res = await self.tools.fill_form()
             if res.get("ok") and self.state.all_typed():
                 return res, self.review_node()
             return res, None
         return FlowsFunctionSchema(
-            name="fill_field", description="Type one field's current value into the form and read it back.",
-            properties={"field": {"type": "string", "enum": FIELD_ENUM}}, required=["field"], handler=handler,
+            name="fill_form",
+            description="Open Create Contact if needed and type every field still to type, narrating each one aloud. "
+                        "Stops early if the visitor speaks.",
+            properties={}, required=[], handler=handler,
         )
 
     def _read_form(self) -> FlowsFunctionSchema:
@@ -199,7 +197,7 @@ class CedricFlow:
 
         async def cancel_contact(args: dict, fm: FlowManager):
             res = await self.tools.cancel_contact()
-            return res, self.collect_node()
+            return res, self.cancelled_node()
 
         async def out_of_scope(args: dict, fm: FlowManager):
             self.out_of_scope_requests.append(args.get("request", ""))

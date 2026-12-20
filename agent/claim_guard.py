@@ -23,7 +23,7 @@ _CLAIM = re.compile(
     re.IGNORECASE,
 )
 _ALLOWED = re.compile(
-    r"\b(not|isn't|isn’t|hasn't|hasn’t|haven't|haven’t|before|once|after|when|until|will|i'll|i’ll|"
+    r"\b(not|nothing|no|never|without|cancel(l)?ed|didn't|didn’t|wasn't|wasn’t|isn't|isn’t|hasn't|hasn’t|haven't|haven’t|before|once|after|when|until|will|i'll|i’ll|"
     r"shall|should|going to|about to|ready to|want|would|can|could|if|yet)\b",
     re.IGNORECASE,
 )
