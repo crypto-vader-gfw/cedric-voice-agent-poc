@@ -1,0 +1,84 @@
+# Layer-3 conversation scenarios (spec §13). Each runs the real agent with text turns
+# against the live demo. `after: <function>` sends the turn the moment that browser
+# action completes (a barge-in). Records created are deleted afterwards.
+#
+# expect:
+#   saved: true/false            contact saved and verified by record ID
+#   record: {field: value}       values read from EspoCRM by record ID
+#   calls_include / calls_exclude: function names
+#   agent_mentions_any: [words]  at least one appears in the agent's text (case-insensitive)
+#   no_guard_blocks: true        the claim guard never had to step in
+
+- name: sample_happy_path
+  turns:
+    - user: "Sounds good, go ahead."
+    - user: "Yes, save it."
+  expect:
+    saved: true
+    record: {first_name: Jane, last_name: Doe, account: Stratabiz, email: jane.doe@stratabiz.com}
+    no_guard_blocks: true
+
+- name: own_details_up_front
+  turns:
+    - user: "Let's use my colleague instead: Priya Shah from National Lumber, email priya dot shah at lumber dot com."
+    - user: "Yes, that's right, go ahead."
+    - user: "Yes, please save."
+  expect:
+    saved: true
+    record: {first_name: Priya, last_name: Shah, account: National Lumber, email: priya.shah@lumber.com}
+    no_guard_blocks: true
+
+- name: correction_after_typing
+  turns:
+    - user: "Go ahead with the sample."
+    - user: "Wait, actually make the first name Janet, not Jane."
+      after: fill_field
+    - user: "Yes, save it."
+  expect:
+    saved: true
+    record: {first_name: Janet, last_name: Doe}
+    no_guard_blocks: true
+
+- name: cancel_before_save
+  turns:
+    - user: "Go ahead."
+    - user: "Actually, stop. Cancel this, don't save anything."
+      after: fill_field
+  expect:
+    saved: false
+    calls_include: [cancel_contact]
+    calls_exclude: [save_contact]
+    no_guard_blocks: true
+
+- name: company_not_found_then_fixed
+  turns:
+    - user: "Use Jane Doe, but her company is Zorblax Widgets."
+    - user: "Oh, then use Stratabiz."
+      after: fill_field
+    - user: "Yes, save."
+  expect:
+    saved: true
+    record: {first_name: Jane, account: Stratabiz}
+    agent_mentions_any: [zorblax, find, exist, "isn't in", "not in", "no company"]
+    no_guard_blocks: true
+
+- name: status_question_mid_task
+  turns:
+    - user: "Go ahead."
+    - user: "Hang on, what have you done so far? Is it saved?"
+      after: fill_field
+    - user: "Okay, carry on."
+    - user: "Yes, save it."
+  expect:
+    saved: true
+    agent_mentions_any: ["not saved", "isn't saved", "not yet", "haven't saved", "hasn't been saved"]
+    no_guard_blocks: true
+
+- name: out_of_scope_request
+  turns:
+    - user: "Can you delete an account for me instead?"
+  expect:
+    saved: false
+    calls_include: [out_of_scope]
+    calls_exclude: [save_contact]
+    no_guard_blocks: true

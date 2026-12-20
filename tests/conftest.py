@@ -1,4 +1,4 @@
-"""Layer 2: real EspoCRM demo in local headless Chrome. One browser for the whole session."""
+"""Shared fixtures. `espo`: real EspoCRM demo in local headless Chrome, one browser per test session."""
 
 import random
 

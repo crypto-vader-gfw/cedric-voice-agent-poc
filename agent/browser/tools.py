@@ -1,0 +1,178 @@
+"""Browser actions the conversation calls. Each acts, reads back, updates CallState and
+returns facts plus a fresh state summary, so the model never has to guess.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+from loguru import logger
+
+from agent.browser.espocrm import BrowserActionError, EspoCRM
+from agent.state import ESPO_TEXT_FIELDS, FIELD_LABELS, CallState, FieldStatus
+
+Notify = Callable[[str, dict[str, Any]], Awaitable[None]]
+
+
+async def _no_notify(_type: str, _data: dict[str, Any]) -> None:
+    return None
+
+
+class BrowserTools:
+    def __init__(self, crm: EspoCRM, state: CallState, notify: Notify | None = None, tracer=None):
+        self.crm = crm
+        self.state = state
+        self.notify = notify or _no_notify
+        self.tracer = tracer  # agent.tracing.ToolTracer or None
+
+    # ---- helpers -------------------------------------------------------
+    def _result(self, ok: bool, **facts: Any) -> dict[str, Any]:
+        return {"ok": ok, **facts, "state": self.state.summary()}
+
+    async def _run(self, name: str, args: dict[str, Any], fn) -> dict[str, Any]:
+        if self.state.paused:
+            return self._result(False, paused=True, note="The visitor paused the demo. Wait for them to resume.")
+        await self.notify("status", {"status": "working", "action": name})
+        started = time.monotonic()
+        try:
+            result = await fn()
+        except BrowserActionError as e:
+            result = self._result(False, error=str(e), screen=await self._safe_screen())
+        except Exception as e:  # Playwright timeouts, crashes
+            logger.exception(f"tool {name} failed")
+            result = self._result(False, error=f"{type(e).__name__}: {str(e)[:200]}", screen=await self._safe_screen())
+        result["duration_ms"] = int((time.monotonic() - started) * 1000)
+        self.state.record(name, args, result)
+        if self.tracer:
+            self.tracer.tool_span(name, args, result)
+        await self.notify("step", {"node": self.state.step, "fields": self.state.field_statuses()})
+        await self.notify("status", {"status": "idle"})
+        return result
+
+    async def _safe_screen(self) -> dict[str, Any] | None:
+        try:
+            screen = await self.crm.read_screen()
+            if not screen.get("logged_in"):
+                await self.crm.login()
+                screen["note"] = "Session had expired; logged in again. Typed fields must be re-entered."
+                for f in self.state.fields.values():
+                    if f.status == FieldStatus.TYPED:
+                        f.status = FieldStatus.HEARD
+            return screen
+        except Exception:
+            return None
+
+    # ---- actions -------------------------------------------------------
+    async def open_create_form(self) -> dict[str, Any]:
+        async def go():
+            await self.crm.open_create_form()
+            for f in self.state.fields.values():  # a fresh form is empty
+                if f.status in (FieldStatus.TYPED, FieldStatus.MISMATCH):
+                    f.status = FieldStatus.HEARD
+            return self._result(True, screen="Create Contact form is open", next_field=self._next())
+        return await self._run("open_create_form", {}, go)
+
+    def _next(self) -> str | None:
+        todo = self.state.to_type()
+        return todo[0] if todo else None
+
+    async def fill_field(self, field: str) -> dict[str, Any]:
+        async def go():
+            f = self.state.fields.get(field)
+            if f is None:
+                return self._result(False, error=f"unknown field {field}")
+            if not self.crm.on_create_form():
+                await self.crm.open_create_form()
+            label = FIELD_LABELS[field]
+            if not f.value:
+                return self._result(False, error=f"no value for {label}; ask the visitor or skip it")
+            if field == "account":
+                res = await self.crm.set_account(f.value)
+                if res["status"] == "selected":
+                    self.state.mark_typed(field, res["value"])
+                    return self._result(True, field=field, typed=res["value"], next_field=self._next())
+                if res["status"] == "ambiguous":
+                    return self._result(False, field=field, ambiguous=res["options"],
+                                        note="Several companies match. Ask which one; then set_field and fill again.")
+                if res["status"] == "not_found":
+                    return self._result(False, field=field, not_found=f.value,
+                                        note="No company with that name exists in the demo. Ask for another, or leave the company empty.")
+                return self._result(False, field=field, mismatch=res)
+            espo = ESPO_TEXT_FIELDS[field]
+            shown = await self.crm.set_text(espo, f.value, caption=f"{label.capitalize()}: {f.value}")
+            if shown != f.value:  # retry once
+                shown = await self.crm.set_text(espo, f.value, caption=f"{label.capitalize()}: {f.value}")
+            self.state.mark_typed(field, shown)
+            if self.state.fields[field].status == FieldStatus.TYPED:
+                return self._result(True, field=field, typed=shown, next_field=self._next())
+            return self._result(False, field=field, page_shows=shown, note="The page shows something different.")
+        return await self._run("fill_field", {"field": field}, go)
+
+    async def read_form(self) -> dict[str, Any]:
+        async def go():
+            if not self.crm.on_create_form():
+                return self._result(False, error="The create form is not open", screen=await self.crm.read_screen())
+            form = await self.crm.read_form()
+            page = {
+                "first_name": form.get("firstName"), "last_name": form.get("lastName"),
+                "account": ", ".join(form.get("accounts") or []), "email": form.get("emailAddress"),
+                "phone": form.get("phoneNumber"), "description": form.get("description"),
+            }
+            return self._result(True, page={k: v for k, v in page.items() if v}, errors=form.get("messages"))
+        return await self._run("read_form", {}, go)
+
+    async def save_contact(self) -> dict[str, Any]:
+        """Click Save, handle the duplicate warning, then verify the record by ID."""
+        async def go():
+            if missing := self.state.missing_required():
+                return self._result(False, error=f"missing required: {', '.join(missing)}")
+            if self.state.to_type():
+                return self._result(False, error=f"not yet typed: {', '.join(self.state.to_type())}")
+            res = await self.crm.save()
+            duplicate_note = None
+            if res.status == "duplicate":
+                duplicate_note = "EspoCRM warned that a similar contact might already exist (this is a shared demo); clicked Create anyway."
+                await self.crm.point_at(".modal-dialog button[data-name=save]", "Similar contact exists: create anyway")
+                res = await self.crm.resolve_duplicate(create_anyway=True)
+            if res.status != "saved" or not res.record_id:
+                return self._result(False, save_status=res.status, messages=res.messages)
+            return await self._verify(res.record_id, duplicate_note)
+        return await self._run("save_contact", {}, go)
+
+    async def _verify(self, record_id: str, note: str | None = None) -> dict[str, Any]:
+        rec = await self.crm.read_record(record_id)
+        if rec is None:
+            return self._result(False, error="Saved, but the record could not be read back", record_id=record_id)
+        ours = {"first_name": rec["firstName"], "last_name": rec["lastName"], "account": rec["account"],
+                "email": rec["emailAddress"], "phone": rec["phoneNumber"], "description": rec["description"]}
+        mismatches = self.state.mark_saved(record_id, ours)
+        facts: dict[str, Any] = {"record_id": record_id, "record": {k: v for k, v in ours.items() if v}}
+        if note:
+            facts["note"] = note
+        if mismatches:
+            return self._result(False, verified=False, mismatches=mismatches, **facts)
+        return self._result(True, verified=True, **facts)
+
+    async def verify_record(self) -> dict[str, Any]:
+        async def go():
+            if not self.state.record_id:
+                return self._result(False, error="Nothing has been saved yet in this contact.")
+            return await self._verify(self.state.record_id)
+        return await self._run("verify_record", {}, go)
+
+    async def cancel_contact(self) -> dict[str, Any]:
+        async def go():
+            was_on_form = self.crm.on_create_form()
+            await self.crm.cancel()
+            for f in self.state.fields.values():
+                if f.status in (FieldStatus.TYPED, FieldStatus.MISMATCH):
+                    f.status = FieldStatus.HEARD
+            return self._result(True, cancelled=was_on_form, saved=False, note="Nothing was saved.")
+        return await self._run("cancel_contact", {}, go)
+
+    async def read_screen(self) -> dict[str, Any]:
+        async def go():
+            return self._result(True, screen=await self.crm.read_screen())
+        return await self._run("read_screen", {}, go)

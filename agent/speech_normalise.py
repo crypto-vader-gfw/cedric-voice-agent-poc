@@ -1,0 +1,69 @@
+"""Turn spoken forms into field values: "jane at acme dot com" -> "jane@acme.com".
+
+Each normaliser returns (value, needs_confirmation). needs_confirmation is True when the
+result doesn't look valid, so the agent asks rather than guesses.
+"""
+
+from __future__ import annotations
+
+import re
+
+_EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
+_SPOKEN = [
+    (r"\s+at\s+", "@"),
+    (r"\s*\bdot\b\s*", "."),
+    (r"\s*\bunderscore\b\s*", "_"),
+    (r"\s*\b(dash|hyphen)\b\s*", "-"),
+    (r"\s*\bplus\b\s*", "+"),
+]
+_NUMBER_WORDS = {
+    "zero": "0", "oh": "0", "one": "1", "two": "2", "three": "3", "four": "4",
+    "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9",
+}
+
+
+def normalise_email(spoken: str) -> tuple[str, bool]:
+    s = spoken.strip().strip(".").lower()
+    if "@" not in s:
+        for pattern, repl in _SPOKEN:
+            s = re.sub(pattern, repl, s)
+    else:
+        s = re.sub(r"\s*\bdot\b\s*", ".", s)
+    s = re.sub(r"\s+", "", s)
+    return s, not bool(_EMAIL_RE.match(s))
+
+
+def normalise_phone(spoken: str) -> tuple[str, bool]:
+    s = spoken.strip().lower()
+    words = re.split(r"(\s+)", s)
+    out = []
+    for w in words:
+        out.append(_NUMBER_WORDS.get(w.strip(",."), w))
+    s = "".join(out)
+    s = re.sub(r"\b(double)\s*(\d)", lambda m: m.group(2) * 2, s)
+    s = re.sub(r"\b(triple)\s*(\d)", lambda m: m.group(2) * 3, s)
+    s = s.replace("plus", "+")
+    plus = s.strip().startswith("+")
+    digits = re.sub(r"\D", "", s)
+    value = ("+" if plus else "") + digits
+    return value, not (7 <= len(digits) <= 15)
+
+
+def normalise_name(spoken: str) -> tuple[str, bool]:
+    """Join spelled letters ("P R I Y A" or "p-r-i-y-a") and capitalise."""
+    s = spoken.strip().strip(".")
+    tokens = re.split(r"[\s\-]+", s)
+    if len(tokens) > 2 and all(len(t) == 1 and t.isalpha() for t in tokens):
+        s = "".join(tokens).lower()
+    s = " ".join(w[:1].upper() + w[1:] for w in s.split())
+    return s, not bool(re.match(r"^[A-Za-zÀ-ÿ' \-]+$", s))
+
+
+def normalise(field: str, spoken: str) -> tuple[str, bool]:
+    if field == "email":
+        return normalise_email(spoken)
+    if field == "phone":
+        return normalise_phone(spoken)
+    if field in ("first_name", "last_name"):
+        return normalise_name(spoken)
+    return spoken.strip(), False
