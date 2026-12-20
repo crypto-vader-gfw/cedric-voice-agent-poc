@@ -40,3 +40,10 @@
 
 ## M5 Deploy — files ready
 - `Dockerfile` (pipecat-base py3.12 + Playwright Chromium), `pcc-deploy.toml` (agent-3x, max 3, 660 s backstop, build excludes `.env`), `web/vercel.json`. Pipecat CLI installed as a uv tool (`~/.local/bin/pipecat`), cloud builds so no local Docker needed.
+
+## 2026-12-21 — M2 gate, M5 deploy, live e2e
+- M2 gate: 7/7 conversation scenarios passed twice in a row. Fixes: filling starts automatically once a name exists (no reliance on the model calling start_demo), a separate "another contact" node asks before refilling, harness sends a scripted line as a reply when the agent stops to ask.
+- Deploy: Pipecat Cloud `cedric-voice-agent` (agent-3x, us-west, secret set `cedric-secrets`); the image needed `pipecatcloud` as a dependency. Web on Vercel (team noiz): https://cedric-voice-agent.vercel.app, `PIPECAT_CLOUD_API_KEY` as a production secret.
+- Live voice e2e (fake-mic Chrome → Vercel → Pipecat Cloud → EspoCRM): happy PASS, correction (Jane→Janet mid-fill) PASS, status question mid-fill PASS ("It is not saved yet"). Video live 9.5–12.5 s after clicking start on a warm-ish agent (37.9 s on the first cold start).
+- Langfuse: conversation / turn / stt / llm / tts and tool.* spans arrive from the cloud bot. `call.outcome` now emitted in cleanup.
+- Web transcript: bot sentences keyed by segment id so repeated updates replace rather than append.

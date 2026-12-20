@@ -95,15 +95,14 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
     flow_holder: dict[str, Any] = {}
     idle_count = 0
     ended = asyncio.Event()
+    end_reason = {"reason": "agent_ended"}
 
     async def end_call(reason: str) -> None:
         if ended.is_set():
             return
         ended.set()
+        end_reason["reason"] = reason
         logger.info(f"call {call_id} ending: {reason}")
-        if tracer:
-            tracer.event("call.outcome", outcome="saved" if state.may_claim_saved() else reason,
-                         record_id=state.record_id or "", saved_contacts=len(state.saved_contacts))
         try:
             await notify("call_ending", {"reason": reason})
         except Exception:
@@ -179,6 +178,11 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
         await runner.run()
     finally:
         timer.cancel()
+        if tracer:
+            saved = [c["id"] for c in state.saved_contacts] + ([state.record_id] if state.may_claim_saved() else [])
+            tracer.event("call.outcome", outcome="saved" if saved else end_reason["reason"],
+                         reason=end_reason["reason"], record_ids=",".join(saved),
+                         actions=len(state.history), guard_blocks=len(guard.blocked))
         if cast := crm_holder.get("cast"):
             await cast.stop()
         browser_task.cancel()

@@ -51,13 +51,27 @@ function addLine(kind: "agent" | "user" | "note", text: string): HTMLElement {
   return el;
 }
 
-function agentSays(text: string) {
-  if (!currentAgentLine) {
-    transcript.querySelectorAll(".line.agent.current").forEach((e) => e.classList.remove("current"));
-    currentAgentLine = addLine("agent", "");
-    currentAgentLine.classList.add("current");
+// One line per bot speaking turn. The bot sends several updates for the same sentence
+// (new / in progress / completed), sometimes after the next turn has started, so each
+// sentence key remembers which line it belongs to and later updates edit that line.
+const lineSegments = new WeakMap<HTMLElement, Map<string, string>>();
+let sentenceLine = new Map<string, HTMLElement>();
+function agentSays(text: string, key?: string | number) {
+  const k = key !== undefined && key !== null ? `id:${key}` : `tx:${text.trim()}`;
+  let line = sentenceLine.get(k);
+  if (!line) {
+    if (!currentAgentLine) {
+      transcript.querySelectorAll(".line.agent.current").forEach((e) => e.classList.remove("current"));
+      currentAgentLine = addLine("agent", "");
+      currentAgentLine.classList.add("current");
+      lineSegments.set(currentAgentLine, new Map());
+    }
+    line = currentAgentLine;
+    sentenceLine.set(k, line);
   }
-  currentAgentLine.textContent = `${currentAgentLine.textContent} ${text}`.trim();
+  const segs = lineSegments.get(line)!;
+  segs.set(k, text.trim());
+  line.textContent = [...segs.values()].join(" ");
   transcript.scrollTop = transcript.scrollHeight;
 }
 
@@ -161,7 +175,7 @@ async function start(withMic: boolean) {
       onBotOutput: (d: any) => {
         if (d.output_type === "word") return;
         if (d.spoken === false && d.will_be_spoken === false) return;
-        agentSays(d.text);
+        agentSays(d.text, d.segment_id);
       },
       onServerMessage: handleServerMessage,
       onRemoteAudioLevel: (level) => {
@@ -204,6 +218,7 @@ $("start-btn").onclick = () => start(true);
 $("start-text-btn").onclick = () => start(false);
 $("again-btn").onclick = () => {
   transcript.replaceChildren();
+  sentenceLine = new Map();
   timerEl.textContent = "0:00";
   setState("precall");
   setStatus("Ready");

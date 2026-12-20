@@ -28,9 +28,11 @@ RATE = 16000
 
 # (wav name or None for silence, seconds of silence after)
 SCENARIOS = {
-    "happy": {"script": [(None, 12), ("go_ahead", 45), ("save", 30), ("goodbye", 60)],
+    "happy": {"script": [(None, 50), ("go_ahead", 40), ("save", 30), ("goodbye", 60)],
               "expect_first": "Jane", "expect_last": "Doe"},
-    "correction": {"script": [(None, 12), ("go_ahead", 3), ("janet", 40), ("save", 30), ("goodbye", 60)],
+    "status": {"script": [(None, 50), ("go_ahead", 1), ("status", 35), ("save", 30), ("goodbye", 60)],
+               "expect_first": "Jane", "expect_last": "Doe"},
+    "correction": {"script": [(None, 50), ("go_ahead", 6), ("janet", 40), ("save", 30), ("goodbye", 60)],
                    "expect_first": "Janet", "expect_last": "Doe"},
 }
 
@@ -82,9 +84,11 @@ async def main(name: str, url: str, headed: bool):
     crm = EspoCRM(await backend.start(), s.espo_url, point_delay=0)
     await crm.login()
     status, body = await crm.api(
-        "Contact?orderBy=createdAt&order=desc&maxSize=5&select=id,firstName,lastName,createdAt,accountName")
+        "Contact?orderBy=createdAt&order=desc&maxSize=10&select=id,firstName,lastName,createdAt,accountName")
     await backend.close()
-    recent = [c for c in body.get("list", []) if c["firstName"] == sc["expect_first"] and c["lastName"] == sc["expect_last"]]
+    since = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(started))  # EspoCRM createdAt is UTC
+    recent = [c for c in body.get("list", []) if c["firstName"] == sc["expect_first"]
+              and c["lastName"] == sc["expect_last"] and c["createdAt"] >= since]
     ok = bool(recent)
     print(f"\nRESULT {name}: {'PASS' if ok else 'FAIL'}  record={recent[0]['id'] if recent else None}")
     raise SystemExit(0 if ok else 1)
