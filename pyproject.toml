@@ -1,0 +1,31 @@
+[project]
+name = "cedric-voice-agent"
+version = "0.1.0"
+description = "Voice agent that creates a contact in the EspoCRM demo through a browser"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pipecat-ai[runner,daily,deepgram,google,elevenlabs,silero,local-smart-turn-v3,tracing]",
+    "opentelemetry-exporter-otlp-proto-http",
+    "playwright",
+    "pillow",
+    "python-dotenv",
+    "pyyaml",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = [
+    "browser: hits the real EspoCRM demo in local headless Chrome (layer 2)",
+    "llm: calls Gemini (layer 3)",
+]
