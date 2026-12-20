@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cedric demo architecture</title>
+<meta name="claude:search" content="Architecture diagrams for a voice agent demo that creates a contact in a hosted CRM through a streamed browser. Shows the system map, the call start-up sequence, interruption handling on a timeline, the conversation state machine and the read-back check on every browser action. Green, pink and white technical diagram page, like a system design review.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#04140d);--ink:light-dark(#0b0b0b,#e6f2ec);--mut:light-dark(#4b5650,#a3baae);--em:#00a86b;--pk:light-dark(#ffd6e0,#4b2531);--ours:light-dark(#d8f2e6,#0d3a27);--dev:light-dark(#efefec,#15291f);--rule:light-dark(#0b0b0b,#2f4a3d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Schibsted Grotesk',system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+header{background:var(--em);color:#04140d}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;font-weight:800;margin:0 0 14px}
+header p{max-width:62ch;font-size:18px;margin:0 0 22px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:0;padding:0;list-style:none}
+.facts li{background:#04140d;color:#e6f2ec;border-radius:10px;padding:14px 16px}
+.facts b{display:block;font-size:28px;line-height:1.1;font-weight:800;color:#7cf0c0}
+.small{font-size:14px;color:var(--mut)}
+header .small{color:#04140d;opacity:.8;margin-top:16px}
+nav.scroll{display:flex;gap:8px;padding:12px max(5vw,16px);border-bottom:1.5px solid var(--rule);white-space:nowrap}
+nav a{flex:none;color:var(--ink);text-decoration:none;border:1.5px solid var(--rule);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:500}
+nav a:hover,nav a:focus-visible{background:var(--em);color:#04140d;outline:none}
+h2{font-size:clamp(26px,3.2vw,36px);line-height:1.1;margin:0 0 10px;font-weight:800}
+.lead{max-width:70ch;margin:0 0 20px}
+.pink{background:var(--pk)}
+figure{margin:0}
+.fig{overflow-x:auto;border:1.5px solid var(--rule);border-radius:12px;padding:12px;background:var(--bg)}
+.fig svg{display:block;width:100%;min-width:900px;height:auto;color:var(--ink)}
+figcaption{margin-top:12px;max-width:80ch;font-size:15px;color:var(--mut)}
+svg text{fill:currentColor;font:12px 'Schibsted Grotesk',system-ui,sans-serif}
+svg .t{font-weight:700;font-size:13px}
+svg .s{fill:var(--mut);font-size:11px}
+svg .o{fill:var(--ours);stroke:currentColor;stroke-width:1.2}
+svg .x{fill:var(--pk);stroke:currentColor;stroke-width:1.2}
+svg .n{fill:var(--dev);stroke:currentColor;stroke-width:1.2}
+svg .c{fill:none;stroke:currentColor;stroke-width:1.2;stroke-dasharray:6 4}
+svg .q{fill:none;stroke:currentColor;stroke-width:1.2;stroke-dasharray:4 3}
+svg .l{fill:none;stroke:currentColor;stroke-width:1.4}
+svg .v{fill:none;stroke:currentColor;stroke-width:1.4;stroke-dasharray:7 4}
+svg .g{fill:none;stroke:var(--em);stroke-width:2.4}
+svg .d{fill:none;stroke:var(--mut);stroke-width:1;stroke-dasharray:3 4}
+svg .gf{fill:var(--em)}
+svg .gt{fill:var(--em);font-weight:700}
+svg .em{fill:var(--em);stroke:currentColor;stroke-width:1.2}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.card{border:1.5px solid var(--rule);border-radius:12px;padding:18px 20px}
+.card h3{margin:0 0 8px;font-size:20px}
+.card ul,.spans{margin:0;padding-left:20px}
+.card li,.spans li{margin-bottom:6px}
+code{font-size:.92em;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--rule)}
+th{font-weight:700;border-bottom-width:2px}
+td:first-child{font-weight:700}
+.targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin-top:18px}
+.targets div{background:var(--em);color:#04140d;border-radius:10px;padding:14px 16px}
+.targets b{display:block;font-size:30px;line-height:1.1;font-weight:800}
+footer{border-top:1.5px solid var(--rule)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:700}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+  <div class="in">
+    <h1>Cedric demo architecture</h1>
+    <p>Each call gets its own Daily room, bot instance and hosted browser. Our side opens no inbound ports, and the agent only calls a browser action done after reading the result back from the page.</p>
+    <ul class="facts">
+      <li><b>1 call</b>one Daily room, one bot, one Browserbase session</li>
+      <li><b>7 services</b>all on free tiers, no paid plans</li>
+      <li><b>0 inbound ports</b>the bot only makes outbound connections</li>
+    </ul>
+    <p class="small">Drawn 21 Dec 2026 from docs 01 to 03 (build decisions, workflow description, intent).</p>
+  </div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+  <a href="#system">System map</a>
+  <a href="#startup">Call start-up</a>
+  <a href="#bargein">Interruptions</a>
+  <a href="#states">State machine</a>
+  <a href="#check">Action check</a>
+  <a href="#parts">Components</a>
+  <a href="#deploy">Local vs deployed</a>
+  <a href="#traces">Tracing</a>
+</nav>
+
+<section class="band" id="system">
+  <div class="in">
+    <h2>The visitor's page talks to one bot through Daily; the bot drives a hosted browser</h2>
+    <p class="lead">Audio and data run over WebRTC through Daily. The bot calls Deepgram, Gemini and ElevenLabs for speech and reasoning, sends traces to Langfuse, and drives Chromium on Browserbase over the Chrome DevTools Protocol. The visitor watches that browser through a read-only live-view stream.</p>
+    <figure>
+      <div class="fig">
+        <svg viewBox="0 0 1200 620" role="img" aria-label="System map: the visitor's web page connects through Daily to a bot on Pipecat Cloud, which calls Deepgram, Gemini, ElevenLabs, Browserbase and Langfuse; Browserbase streams a read-only live view back to the page.">
+          <defs>
+            <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+          </defs>
+
+          <!-- Column A: visitor's browser -->
+          <rect class="c" x="20" y="40" width="280" height="560" rx="10"/>
+          <text class="t" x="36" y="64">Visitor's browser</text>
+          <rect class="o" x="40" y="80" width="240" height="70" rx="8"/>
+          <text class="t" x="56" y="108">Live EspoCRM view</text>
+          <text class="s" x="56" y="127">read-only iframe · no clicks</text>
+          <rect class="o" x="40" y="170" width="240" height="60" rx="8"/>
+          <text class="t" x="56" y="196">Agent panel</text>
+          <text class="s" x="56" y="214">status · transcript · chips</text>
+          <rect class="o" x="40" y="250" width="240" height="60" rx="8"/>
+          <text class="t" x="56" y="276">Control bar</text>
+          <text class="s" x="56" y="294">type · pause · mic · end</text>
+          <rect class="o" x="40" y="350" width="240" height="60" rx="8"/>
+          <text class="t" x="56" y="376">Pipecat client + Daily JS</text>
+          <text class="s" x="56" y="394">joins room · RTVI messages</text>
+          <rect class="n" x="40" y="450" width="240" height="60" rx="8"/>
+          <text class="t" x="56" y="476">Mic and speaker</text>
+          <text class="s" x="56" y="494">browser echo cancellation</text>
+          <line class="l" x1="160" y1="312" x2="160" y2="348" marker-start="url(#a1)" marker-end="url(#a1)"/>
+          <line class="l" x1="160" y1="412" x2="160" y2="448" marker-start="url(#a1)" marker-end="url(#a1)"/>
+
+          <!-- Column B -->
+          <rect class="x" x="360" y="150" width="200" height="60" rx="8"/>
+          <text class="t" x="376" y="176">Pipecat Cloud API</text>
+          <text class="s" x="376" y="195">starts one bot per call</text>
+          <rect class="x" x="360" y="340" width="200" height="90" rx="8"/>
+          <text class="t" x="376" y="368">Daily</text>
+          <text class="s" x="376" y="388">WebRTC media servers</text>
+          <text class="s" x="376" y="406">STUN/TURN, TLS on 443</text>
+
+          <polyline class="l" points="280,362 330,362 330,180 358,180" marker-end="url(#a1)"/>
+          <text class="s" transform="translate(346,318) rotate(-90)">start session</text>
+          <line class="l" x1="562" y1="180" x2="618" y2="180" marker-end="url(#a1)"/>
+          <text class="s" x="564" y="172">spawn</text>
+          <line class="l" x1="282" y1="390" x2="358" y2="390" marker-start="url(#a1)" marker-end="url(#a1)"/>
+          <text class="s" x="292" y="382">WebRTC</text>
+          <polyline class="l" points="562,385 610,385 610,102 638,102" marker-start="url(#a1)" marker-end="url(#a1)"/>
+          <text class="s" transform="translate(604,300) rotate(-90)">audio + data</text>
+
+          <!-- Column C: bot -->
+          <rect class="c" x="620" y="40" width="300" height="560" rx="10"/>
+          <text class="t" x="636" y="64">Bot instance on Pipecat Cloud</text>
+          <rect class="o" x="640" y="80" width="260" height="45" rx="8"/>
+          <text class="t" x="656" y="100">Daily transport</text>
+          <text class="s" x="656" y="117">audio in and out · RTVI events</text>
+          <rect class="o" x="640" y="140" width="260" height="45" rx="8"/>
+          <text class="t" x="656" y="160">Voice activity + turn end</text>
+          <text class="s" x="656" y="177">Silero VAD · detects barge-in</text>
+          <rect class="o" x="640" y="200" width="260" height="45" rx="8"/>
+          <text class="t" x="656" y="220">Speech-to-text service</text>
+          <text class="s" x="656" y="237">streams audio to Deepgram</text>
+          <rect class="o" x="640" y="260" width="260" height="60" rx="8"/>
+          <text class="t" x="656" y="281">Pipecat Flows + Gemini</text>
+          <text class="s" x="656" y="298">state machine · tool calls</text>
+          <text class="s" x="656" y="313">gets live state every turn</text>
+          <rect class="o" x="640" y="335" width="120" height="60" rx="8"/>
+          <text class="t" x="652" y="358">Workflow state</text>
+          <text class="s" x="652" y="374">fields · statuses</text>
+          <text class="s" x="652" y="388">record ID</text>
+          <rect class="o" x="780" y="335" width="120" height="60" rx="8"/>
+          <text class="t" x="792" y="358">Browser tools</text>
+          <text class="s" x="792" y="374">Playwright CDP</text>
+          <text class="s" x="792" y="388">act + read back</text>
+          <rect class="o" x="640" y="410" width="260" height="45" rx="8"/>
+          <text class="t" x="656" y="430">Text-to-speech service</text>
+          <text class="s" x="656" y="447">streams text to ElevenLabs</text>
+          <rect class="o" x="640" y="470" width="260" height="45" rx="8"/>
+          <text class="t" x="656" y="490">Tracing</text>
+          <text class="s" x="656" y="507">OpenTelemetry spans per turn</text>
+          <rect class="o" x="640" y="530" width="260" height="45" rx="8"/>
+          <text class="t" x="656" y="550">Session record</text>
+          <text class="s" x="656" y="567">transcript · events · screenshots</text>
+
+          <line class="l" x1="770" y1="126" x2="770" y2="139" marker-end="url(#a1)"/>
+          <line class="l" x1="770" y1="186" x2="770" y2="199" marker-end="url(#a1)"/>
+          <line class="l" x1="770" y1="246" x2="770" y2="259" marker-end="url(#a1)"/>
+          <line class="l" x1="700" y1="321" x2="700" y2="334" marker-start="url(#a1)" marker-end="url(#a1)"/>
+          <line class="l" x1="840" y1="321" x2="840" y2="334" marker-start="url(#a1)" marker-end="url(#a1)"/>
+          <line class="l" x1="770" y1="321" x2="770" y2="409" marker-end="url(#a1)"/>
+          <polyline class="l" points="640,432 630,432 630,112 638,112" marker-end="url(#a1)"/>
+
+          <!-- Column D: services -->
+          <rect class="o" x="980" y="62" width="16" height="16" rx="3"/><text x="1004" y="75">Our code</text>
+          <rect class="x" x="980" y="88" width="16" height="16" rx="3"/><text x="1004" y="101">Third-party service</text>
+          <rect class="n" x="980" y="114" width="16" height="16" rx="3"/><text x="1004" y="127">Visitor's device</text>
+          <line class="v" x1="980" y1="150" x2="1012" y2="150"/><text x="1020" y="154">Video stream</text>
+
+          <rect class="x" x="980" y="200" width="200" height="45" rx="8"/>
+          <text class="t" x="996" y="220">Deepgram</text>
+          <text class="s" x="996" y="237">speech-to-text</text>
+          <rect class="x" x="980" y="263" width="200" height="45" rx="8"/>
+          <text class="t" x="996" y="283">Google Gemini</text>
+          <text class="s" x="996" y="300">LLM · tool calling</text>
+          <rect class="x" x="980" y="330" width="200" height="80" rx="8"/>
+          <text class="t" x="996" y="350">Browserbase</text>
+          <text class="s" x="996" y="366">hosted Chromium · live view</text>
+          <rect class="n" x="996" y="376" width="168" height="26" rx="5"/>
+          <text x="1008" y="394">demo.us.espocrm.com</text>
+          <rect class="x" x="980" y="415" width="200" height="45" rx="8"/>
+          <text class="t" x="996" y="435">ElevenLabs</text>
+          <text class="s" x="996" y="452">text-to-speech</text>
+          <rect class="x" x="980" y="470" width="200" height="45" rx="8"/>
+          <text class="t" x="996" y="490">Langfuse</text>
+          <text class="s" x="996" y="507">traces · latency</text>
+          <rect class="q" x="980" y="530" width="200" height="45" rx="8"/>
+          <text class="t" x="996" y="550">Session storage</text>
+          <text class="s" x="996" y="567">service chosen in the spec</text>
+
+          <line class="l" x1="902" y1="222" x2="978" y2="222" marker-start="url(#a1)" marker-end="url(#a1)"/><text class="s" x="926" y="215">WSS</text>
+          <line class="l" x1="902" y1="285" x2="978" y2="285" marker-start="url(#a1)" marker-end="url(#a1)"/><text class="s" x="920" y="278">HTTPS</text>
+          <line class="l" x1="902" y1="365" x2="978" y2="365" marker-start="url(#a1)" marker-end="url(#a1)"/><text class="s" x="926" y="358">CDP</text>
+          <line class="l" x1="902" y1="437" x2="978" y2="437" marker-start="url(#a1)" marker-end="url(#a1)"/><text class="s" x="926" y="430">WSS</text>
+          <line class="l" x1="902" y1="492" x2="978" y2="492" marker-end="url(#a1)"/><text class="s" x="924" y="485">OTLP</text>
+          <line class="l" x1="902" y1="552" x2="978" y2="552" marker-end="url(#a1)"/><text class="s" x="918" y="545">upload</text>
+
+          <!-- live view stream -->
+          <polyline class="v" points="1180,345 1192,345 1192,22 310,22 310,115 282,115" marker-end="url(#a1)"/>
+          <text class="s" x="700" y="15" text-anchor="middle">live-view video stream into the read-only pane</text>
+        </svg>
+      </div>
+      <figcaption>The left column is our web page; the middle column is our Python bot, one instance per call. Inside the bot, audio flows down from the transport through turn detection and speech-to-text into Pipecat Flows, and speech flows back up from text-to-speech to the transport. Browser tools and workflow state sit beside the model, never inside it.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" id="startup">
+  <div class="in">
+    <h2>A call starts in under ten seconds and ends with a verified save</h2>
+    <p class="lead">The page asks Pipecat Cloud for a bot; the bot opens the browser, logs in and greets. Steps 9, 10, 13 and 15 travel over the Daily connection. The final "saved" line is only sent after step 14 has checked the record on the page.</p>
+    <figure>
+      <div class="fig">
+        <svg viewBox="0 0 1200 630" role="img" aria-label="Sequence: the page starts a session on Pipecat Cloud, joins Daily, the bot opens Browserbase and logs in, greets, then types, reads back, saves and verifies before saying saved.">
+          <defs>
+            <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+            <marker id="g2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="gf" d="M0 0L10 5L0 10z"/></marker>
+          </defs>
+          <rect class="o" x="20" y="20" width="180" height="40" rx="8"/><text class="t" x="110" y="45" text-anchor="middle">Web page</text>
+          <rect class="x" x="245" y="20" width="180" height="40" rx="8"/><text class="t" x="335" y="45" text-anchor="middle">Pipecat Cloud</text>
+          <rect class="o" x="470" y="20" width="180" height="40" rx="8"/><text class="t" x="560" y="45" text-anchor="middle">Bot</text>
+          <rect class="x" x="700" y="20" width="200" height="40" rx="8"/><text class="t" x="800" y="45" text-anchor="middle">Browserbase + EspoCRM</text>
+          <rect class="x" x="950" y="20" width="220" height="40" rx="8"/><text class="t" x="1060" y="45" text-anchor="middle">Deepgram · Gemini · ElevenLabs</text>
+          <line class="d" x1="110" y1="60" x2="110" y2="615"/>
+          <line class="d" x1="335" y1="60" x2="335" y2="615"/>
+          <line class="d" x1="560" y1="60" x2="560" y2="615"/>
+          <line class="d" x1="800" y1="60" x2="800" y2="615"/>
+          <line class="d" x1="1060" y1="60" x2="1060" y2="615"/>
+
+          <line class="l" x1="112" y1="95" x2="333" y2="95" marker-end="url(#a2)"/><text x="222" y="88" text-anchor="middle">1 start session (public key)</text>
+          <line class="l" x1="337" y1="130" x2="558" y2="130" marker-end="url(#a2)"/><text x="447" y="123" text-anchor="middle">2 spawn bot + room token</text>
+          <line class="l" x1="333" y1="165" x2="112" y2="165" marker-end="url(#a2)"/><text x="222" y="158" text-anchor="middle">3 room URL + token</text>
+          <line class="l" x1="112" y1="200" x2="558" y2="200" marker-start="url(#a2)" marker-end="url(#a2)"/><text x="335" y="193" text-anchor="middle">4 both join the Daily room · WebRTC audio + data</text>
+          <line class="l" x1="562" y1="235" x2="798" y2="235" marker-end="url(#a2)"/><text x="680" y="228" text-anchor="middle">5 create session · connect CDP</text>
+          <line class="l" x1="558" y1="270" x2="112" y2="270" marker-end="url(#a2)"/><text x="335" y="263" text-anchor="middle">6 browser_ready: live-view URL → left pane</text>
+          <line class="l" x1="562" y1="305" x2="798" y2="305" marker-end="url(#a2)"/><text x="680" y="298" text-anchor="middle">7 one-click login · open home</text>
+          <line class="l" x1="562" y1="340" x2="1058" y2="340" marker-end="url(#a2)"/><text x="810" y="333" text-anchor="middle">8 greeting text → speech</text>
+          <line class="l" x1="558" y1="375" x2="112" y2="375" marker-end="url(#a2)"/><text x="335" y="368" text-anchor="middle">9 "Hi, I'm Cedric…" audio</text>
+          <line class="l" x1="112" y1="410" x2="558" y2="410" marker-end="url(#a2)"/><text x="335" y="403" text-anchor="middle">10 visitor: "Add Jane Doe…"</text>
+          <line class="l" x1="562" y1="445" x2="1058" y2="445" marker-start="url(#a2)" marker-end="url(#a2)"/><text x="810" y="438" text-anchor="middle">11 transcript → model → tool call</text>
+          <line class="l" x1="562" y1="480" x2="798" y2="480" marker-start="url(#a2)" marker-end="url(#a2)"/><text x="680" y="473" text-anchor="middle">12 highlight · type · read back</text>
+          <line class="l" x1="558" y1="515" x2="112" y2="515" marker-end="url(#a2)"/><text x="335" y="508" text-anchor="middle">13 "First name: Jane" while typing</text>
+          <line class="g" x1="562" y1="550" x2="798" y2="550" marker-start="url(#g2)" marker-end="url(#g2)"/><text class="gt" x="680" y="543" text-anchor="middle">14 Save → #Contact/view/&lt;id&gt; → verify</text>
+          <line class="g" x1="558" y1="585" x2="112" y2="585" marker-end="url(#g2)"/><text class="gt" x="335" y="578" text-anchor="middle">15 "Saved" only after step 14 passes</text>
+        </svg>
+      </div>
+      <figcaption>Steps 1 to 7 are set-up and target under 8 seconds. Steps 11 to 13 repeat for each field. Green marks the proof step: the record ID comes from the URL after Save, and its fields are read from the detail view before the agent says "saved".</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band pink" id="bargein">
+  <div class="in">
+    <h2>When the visitor cuts in, speech stops at once and the next action waits</h2>
+    <p class="lead">The action already running finishes, because typing one field is short and atomic. Nothing new starts until the model has heard the interruption along with the current state.</p>
+    <figure>
+      <div class="fig">
+        <svg viewBox="0 0 1200 360" role="img" aria-label="Timeline: the agent is speaking and typing; the visitor interrupts; speech stops within 300 milliseconds, the next browser action is held, the first name is retyped and read back, then the queue resumes.">
+          <defs>
+            <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+          </defs>
+          <text class="t" x="20" y="90">Visitor</text>
+          <text class="t" x="20" y="150">Agent voice</text>
+          <text class="t" x="20" y="210">Browser</text>
+          <text class="t" x="20" y="275">Agent logic</text>
+
+          <line class="d" x1="560" y1="40" x2="560" y2="320"/>
+          <line class="d" x1="760" y1="40" x2="760" y2="320"/>
+          <text class="t" x="560" y="32" text-anchor="middle">visitor starts talking</text>
+          <text class="t" x="760" y="32" text-anchor="middle">visitor stops</text>
+
+          <rect class="n" x="560" y="70" width="200" height="30" rx="6"/>
+          <text x="572" y="90">"Wait, it's Mariah"</text>
+
+          <rect class="o" x="180" y="130" width="380" height="30" rx="6"/>
+          <text x="192" y="150">"First name: Maria. Now the email…"</text>
+          <text class="s" x="568" y="150">cut within 300 ms</text>
+          <rect class="o" x="880" y="130" width="300" height="30" rx="6"/>
+          <text x="892" y="150">"Fixed: Mariah. The email is in."</text>
+
+          <rect class="o" x="180" y="190" width="150" height="30" rx="6"/><text x="192" y="210">type First Name</text>
+          <rect class="o" x="335" y="190" width="110" height="30" rx="6"/><text x="347" y="210">read back ok</text>
+          <rect class="o" x="450" y="190" width="170" height="30" rx="6"/><text x="462" y="210">type Email (finishes)</text>
+          <rect class="q" x="625" y="190" width="130" height="30" rx="6"/><text x="637" y="210">next action held</text>
+          <rect class="o" x="800" y="190" width="130" height="30" rx="6"/><text x="812" y="210">retype First Name</text>
+          <rect class="o" x="935" y="190" width="110" height="30" rx="6"/><text x="947" y="210">read back ok</text>
+          <rect class="o" x="1050" y="190" width="130" height="30" rx="6"/><text x="1062" y="210">resume queue</text>
+
+          <text x="568" y="266">VAD: speech start</text>
+          <text class="s" x="568" y="283">stop TTS · hold queue</text>
+          <text x="768" y="266">turn end</text>
+          <text class="s" x="768" y="283">model gets words + state</text>
+          <text class="s" x="768" y="299">plan: fix first name, keep email</text>
+
+          <line class="l" x1="180" y1="330" x2="1180" y2="330" marker-end="url(#a3)"/>
+          <text class="s" x="1180" y="350" text-anchor="end">time</text>
+        </svg>
+      </div>
+      <figcaption>The state tells the model the email has already been typed, so the reply says so instead of implying it was lost. The dashed box is the action that was queued but never started.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" id="states">
+  <div class="in">
+    <h2>The state machine decides which tools the model can call</h2>
+    <p class="lead">Each node gives Gemini a short task and only the tools that fit it, so the model can't save before review. Three loops return to Fill: a change at review, a failed save, and a mismatch when verifying.</p>
+    <figure>
+      <div class="fig">
+        <svg viewBox="0 0 1200 430" role="img" aria-label="State machine: Greet, Collect, Navigate, Fill, Review, Save, Verify, Done, with loops back to Fill from Review, Save and Verify, an out-of-scope branch from Greet, and global handlers in every node.">
+          <defs>
+            <marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+            <marker id="g4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="gf" d="M0 0L10 5L0 10z"/></marker>
+          </defs>
+          <rect class="o" x="30" y="120" width="125" height="56" rx="10"/><text class="t" x="92" y="153" text-anchor="middle">Greet</text>
+          <rect class="o" x="175" y="120" width="125" height="56" rx="10"/><text class="t" x="237" y="153" text-anchor="middle">Collect</text>
+          <rect class="o" x="320" y="120" width="125" height="56" rx="10"/><text class="t" x="382" y="153" text-anchor="middle">Navigate</text>
+          <rect class="o" x="465" y="120" width="125" height="56" rx="10"/><text class="t" x="527" y="153" text-anchor="middle">Fill</text>
+          <rect class="o" x="610" y="120" width="125" height="56" rx="10"/><text class="t" x="672" y="153" text-anchor="middle">Review</text>
+          <rect class="o" x="755" y="120" width="125" height="56" rx="10"/><text class="t" x="817" y="153" text-anchor="middle">Save</text>
+          <rect class="em" x="900" y="120" width="125" height="56" rx="10"/><text class="t" x="962" y="153" text-anchor="middle">Verify</text>
+          <rect class="o" x="1045" y="120" width="125" height="56" rx="10"/><text class="t" x="1107" y="153" text-anchor="middle">Done</text>
+
+          <line class="l" x1="155" y1="148" x2="173" y2="148" marker-end="url(#a4)"/>
+          <line class="l" x1="300" y1="148" x2="318" y2="148" marker-end="url(#a4)"/>
+          <line class="l" x1="445" y1="148" x2="463" y2="148" marker-end="url(#a4)"/>
+          <line class="l" x1="590" y1="148" x2="608" y2="148" marker-end="url(#a4)"/>
+          <line class="l" x1="735" y1="148" x2="753" y2="148" marker-end="url(#a4)"/>
+          <line class="l" x1="880" y1="148" x2="898" y2="148" marker-end="url(#a4)"/>
+          <line class="g" x1="1025" y1="148" x2="1043" y2="148" marker-end="url(#g4)"/>
+
+          <text class="s" x="165" y="104" text-anchor="middle">wants a contact</text>
+          <text class="s" x="310" y="104" text-anchor="middle">name known</text>
+          <text class="s" x="455" y="104" text-anchor="middle">form open</text>
+          <text class="s" x="600" y="104" text-anchor="middle">all typed</text>
+          <text class="s" x="745" y="104" text-anchor="middle">visitor says yes</text>
+          <text class="s" x="890" y="104" text-anchor="middle">view/&lt;id&gt; URL</text>
+          <text class="gt" x="1035" y="104" text-anchor="middle" font-size="11">all fields match</text>
+
+          <polyline class="l" points="650,178 650,198 575,198 575,180" marker-end="url(#a4)"/>
+          <text class="s" x="612" y="213" text-anchor="middle">change</text>
+          <polyline class="l" points="800,178 800,228 545,228 545,180" marker-end="url(#a4)"/>
+          <text class="s" x="672" y="243" text-anchor="middle">invalid or duplicate</text>
+          <polyline class="l" points="950,178 950,258 515,258 515,180" marker-end="url(#a4)"/>
+          <text class="s" x="732" y="273" text-anchor="middle">mismatch</text>
+
+          <rect class="n" x="30" y="236" width="125" height="45" rx="10"/><text class="t" x="92" y="263" text-anchor="middle">Out of scope</text>
+          <line class="l" x1="92" y1="180" x2="92" y2="234" marker-start="url(#a4)" marker-end="url(#a4)"/>
+          <text class="s" x="100" y="212">other request</text>
+
+          <text class="t" x="30" y="318">Tools allowed</text>
+          <text class="s" x="237" y="318" text-anchor="middle">set_field</text>
+          <text class="s" x="382" y="318" text-anchor="middle">navigate_to_</text>
+          <text class="s" x="382" y="333" text-anchor="middle">create_form</text>
+          <text class="s" x="527" y="318" text-anchor="middle">fill_field · highlight</text>
+          <text class="s" x="527" y="333" text-anchor="middle">read_form</text>
+          <text class="s" x="672" y="318" text-anchor="middle">read_form</text>
+          <text class="s" x="672" y="333" text-anchor="middle">set_field</text>
+          <text class="s" x="817" y="318" text-anchor="middle">save_contact</text>
+          <text class="s" x="962" y="318" text-anchor="middle">verify_record</text>
+          <text class="s" x="1107" y="318" text-anchor="middle">chips: add another</text>
+
+          <rect class="n" x="30" y="355" width="1140" height="60" rx="10"/>
+          <text class="t" x="600" y="381" text-anchor="middle">Handled in every node</text>
+          <text class="s" x="600" y="401" text-anchor="middle">barge-in · correction · status question · read_screen · pause and resume · cancel_form · goodbye</text>
+        </svg>
+      </div>
+      <figcaption>Workflow state lives in Python, not in the model's memory. "Saved", "created" and "done" may only be said once Verify has passed and set the record ID.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" id="check">
+  <div class="in">
+    <h2>Every browser action is read back before it counts</h2>
+    <p class="lead">The agent starts speaking the step as the action begins, but the field only becomes "typed" once the page shows exactly the intended value. Save uses the same loop: the action is the click, and the check is the new URL plus the record's fields.</p>
+    <figure>
+      <div class="fig">
+        <svg viewBox="0 0 1200 370" role="img" aria-label="Action loop: say the step, point, act, read back; if it matches mark it typed, otherwise retry once, then tell the visitor what the page shows.">
+          <defs>
+            <marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+            <marker id="g5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="gf" d="M0 0L10 5L0 10z"/></marker>
+          </defs>
+          <rect class="o" x="30" y="80" width="170" height="60" rx="10"/><text class="t" x="46" y="106">Say the step</text><text class="s" x="46" y="125">"First name: Jane"</text>
+          <rect class="o" x="240" y="80" width="170" height="60" rx="10"/><text class="t" x="256" y="106">Point</text><text class="s" x="256" y="125">cursor + highlight</text>
+          <rect class="o" x="450" y="80" width="170" height="60" rx="10"/><text class="t" x="466" y="106">Act</text><text class="s" x="466" y="125">Playwright types</text>
+          <rect class="o" x="660" y="80" width="170" height="60" rx="10"/><text class="t" x="676" y="106">Read back</text><text class="s" x="676" y="125">value from the page</text>
+          <polygon class="o" points="930,68 992,110 930,152 868,110"/><text class="t" x="930" y="114" text-anchor="middle">Matches?</text>
+          <rect class="em" x="1030" y="80" width="150" height="60" rx="10"/><text class="t" x="1046" y="106">Mark typed</text><text x="1046" y="125" font-size="11">trace span: pass</text>
+
+          <line class="l" x1="200" y1="110" x2="238" y2="110" marker-end="url(#a5)"/>
+          <line class="l" x1="410" y1="110" x2="448" y2="110" marker-end="url(#a5)"/>
+          <line class="l" x1="620" y1="110" x2="658" y2="110" marker-end="url(#a5)"/>
+          <line class="l" x1="830" y1="110" x2="866" y2="110" marker-end="url(#a5)"/>
+          <line class="g" x1="992" y1="110" x2="1028" y2="110" marker-end="url(#g5)"/>
+          <text class="gt" x="998" y="98">yes</text>
+          <text class="s" x="1105" y="164" text-anchor="middle">then the next step</text>
+
+          <line class="l" x1="930" y1="152" x2="930" y2="198" marker-end="url(#a5)"/>
+          <text class="s" x="938" y="180">no</text>
+          <rect class="o" x="850" y="200" width="160" height="55" rx="10"/><text class="t" x="866" y="224">Retry once</text><text class="s" x="866" y="242">clear and retype</text>
+          <polyline class="l" points="848,228 535,228 535,142" marker-end="url(#a5)"/>
+          <text class="s" x="690" y="221" text-anchor="middle">retry</text>
+          <line class="l" x1="930" y1="255" x2="930" y2="288" marker-end="url(#a5)"/>
+          <text class="s" x="938" y="276">still wrong</text>
+          <rect class="x" x="820" y="290" width="220" height="55" rx="10"/><text class="t" x="836" y="314">Say what the page shows</text><text class="s" x="836" y="332">field = mismatch · ask the visitor</text>
+
+          <line class="d" x1="30" y1="60" x2="620" y2="60"/>
+          <text class="s" x="30" y="50">speech for the step overlaps these three boxes; the claim waits for the read-back</text>
+        </svg>
+      </div>
+      <figcaption>The read-back is what stops false success. If the page shows something else, the agent says what it sees instead of what it meant to do.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" id="parts">
+  <div class="in">
+    <h2>Seven services, each with one job and its own key</h2>
+    <p class="lead">All keys sit in <code>.env</code> locally and in Pipecat Cloud's secret store when deployed. The only key that reaches the visitor's browser is Pipecat Cloud's public key, which can only start sessions.</p>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Component</th><th>Runs on</th><th>Talks to</th><th>Over</th><th>Secrets</th></tr></thead>
+        <tbody>
+          <tr><td>Web page</td><td>Vercel, free tier, deployed from the private git repo</td><td>Pipecat Cloud API, Daily, Browserbase live view</td><td>HTTPS, WebRTC, iframe</td><td><code>PIPECAT_CLOUD_API_KEY</code> (public key only)</td></tr>
+          <tr><td>Bot</td><td>Pipecat Cloud, Docker image built from <code>uv.lock</code></td><td>Daily, Deepgram, Gemini, ElevenLabs, Browserbase, Langfuse</td><td>WebRTC, WSS, HTTPS, CDP, OTLP</td><td>All service keys, as Pipecat Cloud secrets</td></tr>
+          <tr><td>Daily</td><td>Daily cloud</td><td>Page and bot</td><td>WebRTC over UDP, or TURN over TLS on 443</td><td><code>DAILY_API_KEY</code> (local development)</td></tr>
+          <tr><td>Deepgram</td><td>Deepgram cloud</td><td>Bot</td><td>Streaming WSS</td><td><code>DEEPGRAM_API_KEY</code></td></tr>
+          <tr><td>Gemini</td><td>Google</td><td>Bot</td><td>Streaming HTTPS</td><td><code>GOOGLE_API_KEY</code></td></tr>
+          <tr><td>ElevenLabs</td><td>ElevenLabs cloud</td><td>Bot</td><td>Streaming WSS</td><td><code>ELEVENLABS_API_KEY</code>, <code>ELEVENLABS_VOICE_ID</code></td></tr>
+          <tr><td>Browserbase</td><td>Browserbase cloud</td><td>Bot (control), page (live view), EspoCRM</td><td>CDP over WSS, HTTPS</td><td><code>BROWSERBASE_API_KEY</code>, <code>BROWSERBASE_PROJECT_ID</code></td></tr>
+          <tr><td>Langfuse</td><td>Langfuse cloud</td><td>Bot</td><td>OTLP over HTTPS</td><td><code>LANGFUSE_PUBLIC_KEY</code>, <code>LANGFUSE_SECRET_KEY</code>, <code>LANGFUSE_BASE_URL</code></td></tr>
+          <tr><td>EspoCRM demo</td><td>EspoCRM's public server</td><td>Browserbase's Chromium only</td><td>HTTPS</td><td>None: one-click Administrator login</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="deploy">
+  <div class="in">
+    <h2>Local and deployed runs use the same code, lockfile and services</h2>
+    <p class="lead">Only two things change between them: who creates the Daily room, and where the secrets come from.</p>
+    <div class="two">
+      <div class="card">
+        <h3>Local development</h3>
+        <ul>
+          <li>Bot runs in the project's uv <code>.venv</code> on this PC (<code>uv sync</code>, then run).</li>
+          <li>A small local script creates the Daily room with <code>DAILY_API_KEY</code> and starts the bot in it.</li>
+          <li>Web page served locally; same Browserbase, speech services and Langfuse.</li>
+          <li>Secrets read from <code>.env</code>.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Deployed</h3>
+        <ul>
+          <li>Docker image installs from the same <code>uv.lock</code> (<code>uv sync --frozen</code>) and is deployed to Pipecat Cloud.</li>
+          <li>The page starts sessions with the public key; Pipecat Cloud creates the Daily room.</li>
+          <li>Web page on Vercel (HTTPS, needed for the microphone); its URL is what goes in the Typeform.</li>
+          <li>Secrets in a Pipecat Cloud secret set.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="traces">
+  <div class="in">
+    <h2>One Langfuse trace per call explains any failure</h2>
+    <p class="lead">Spans nest under the call, so a failed call can be read top to bottom: what was heard, what the model decided, what the browser did, and whether the check passed.</p>
+    <ul class="spans">
+      <li><b>call</b>: root span, tagged with outcome (saved, cancelled, failed) and record ID.</li>
+      <li><b>turn</b>: one per visitor turn, holding the spans below.</li>
+      <li><b>stt</b>: transcript and timing.</li>
+      <li><b>llm</b>: prompt, state summary, tool calls chosen.</li>
+      <li><b>tool.&lt;name&gt;</b>: intent, Playwright result, read-back value, pass or fail.</li>
+      <li><b>tts</b>: text spoken and time to first audio.</li>
+    </ul>
+    <div class="targets">
+      <div><b>&lt; 1.2 s</b>visitor stops talking → agent's first audio (median)</div>
+      <div><b>&lt; 300 ms</b>visitor starts talking → agent silent (median)</div>
+      <div><b>0</b>"saved" claims without a verified record ID</div>
+    </div>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="in">
+    <p class="small">Still to settle in the spec: the session storage service, EspoCRM's duplicate-warning dialog, and whether Browserbase's live view has a view-only mode or relies on the iframe blocking input.</p>
+  </div>
+</footer>
+
+</body>
+</html>
