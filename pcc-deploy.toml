@@ -1,0 +1,16 @@
+# Pipecat Cloud deployment (spec §14). Deploy with: pipecat cloud deploy
+agent_name = "cedric-voice-agent"
+secret_set = "cedric-secrets"
+agent_profile = "agent-3x"          # 1.5 vCPU, 3 GB: Chromium + video + voice in one container
+max_session_duration = 660          # seconds; bot's own limit is 600, this is the billing backstop
+
+[scaling]
+min_agents = 0                      # no idle cost; set 1 only during the evaluation window if cold start is slow
+max_agents = 3                      # protects the $20 cap; extra callers get "busy"
+
+[build]
+context_dir = "."
+dockerfile = "Dockerfile"
+
+[build.exclude]
+patterns = [".env", ".env.*", ".venv", "web", "docs", "tests", "scripts", ".git", ".claude", "recordings", "**/__pycache__"]

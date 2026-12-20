@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cedric · EspoCRM voice demo</title>
+    <meta name="description" content="Talk to Cedric, a voice agent that adds a contact in the EspoCRM demo while you watch." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23f97316'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand"><span class="mark"></span>Cedric <span class="brand-sub">voice demo · EspoCRM</span></div>
+    </header>
+
+    <main class="stage" data-state="precall">
+      <section class="browser-pane" aria-label="The agent's browser (view only)">
+        <video id="bot-video" autoplay playsinline muted></video>
+        <div class="pane-overlay" id="pane-overlay">
+          <div class="intro" id="intro">
+            <h1>Watch an agent add a contact in a real CRM, by voice</h1>
+            <p>Cedric drives the public <strong>EspoCRM demo</strong> on this screen and explains each step. It starts with a sample person; you can give your own details, interrupt, or correct it at any time.</p>
+            <button class="primary" id="start-btn">Start the demo</button>
+            <button class="link" id="start-text-btn">Start without a microphone</button>
+            <p class="fine">Calls last up to 10 minutes. The screen is view-only: Cedric does the clicking.</p>
+          </div>
+          <div class="placeholder" id="placeholder" hidden>
+            <div class="spinner"></div>
+            <p id="placeholder-text">Starting the browser…</p>
+          </div>
+          <div class="ended" id="ended" hidden>
+            <h2>Thanks for your time</h2>
+            <p id="ended-reason"></p>
+            <button class="primary" id="again-btn">Start again</button>
+          </div>
+        </div>
+        <div class="view-only">view only</div>
+      </section>
+
+      <aside class="agent-panel" aria-label="Cedric">
+        <div class="agent-head">
+          <div class="avatar" id="avatar"></div>
+          <div class="who">
+            <div class="name">Cedric</div>
+            <div class="status" id="status">Ready</div>
+          </div>
+          <span class="badge">EN</span>
+          <span class="timer" id="timer">0:00</span>
+          <button class="icon" id="fullscreen-btn" title="Fullscreen" aria-label="Fullscreen">⛶</button>
+        </div>
+        <div class="transcript" id="transcript" aria-live="polite"></div>
+        <div class="chips" id="chips"></div>
+        <form class="text-input" id="text-form" hidden>
+          <input id="text-box" type="text" placeholder="Type instead of talking…" autocomplete="off" />
+          <button type="submit">Send</button>
+        </form>
+      </aside>
+    </main>
+
+    <nav class="controls" aria-label="Call controls">
+      <button class="ctl" id="kbd-btn" title="Type instead of talking" aria-label="Keyboard">⌨</button>
+      <button class="ctl" id="pause-btn" title="Pause" aria-label="Pause">❚❚</button>
+      <div class="orb" id="orb"></div>
+      <button class="ctl" id="mic-btn" title="Mute microphone" aria-label="Microphone">🎙</button>
+      <button class="ctl end" id="end-btn" title="End call" aria-label="End call">✕</button>
+    </nav>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
