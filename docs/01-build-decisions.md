@@ -137,13 +137,14 @@ These supersede the recommendations above where they differ.
 | Voice framework | Pipecat, with Pipecat Flows for the state machine |
 | Agent control | State machine + LLM. No LangChain/LangGraph in the voice loop. |
 | Browser control | Playwright over CDP: typed tools + accessibility-tree read, with a check after every action |
-| Browser hosting | Browserbase hosted session; its live view embedded as a **read-only** iframe in the left pane (visitors watch, they cannot click or type in it) |
+| Browser hosting | **Headless Chromium inside the bot container** (option B, decided 2026-12-21), driven by Playwright. Its screen is captured with Chrome's screencast and sent as the **bot's video track** in the Daily call; the page shows that video in the left pane, so the view is read-only by nature and stays in sync with the voice. Replaces Browserbase, whose free plan allows only 1 browser-hour in total. |
+| Budget | Pipecat Cloud is pay-per-use (agent-3x: $0.03/min while in a call, about 660 bot-minutes for $20) with a **$20 spending cap** set by the owner. All other services on free tiers. Testing runs locally, so it costs nothing on Pipecat Cloud. |
 | WebRTC transport | Daily (handles STUN/TURN; the bot only makes outbound connections) |
 | Web page hosting | **Vercel** (free tier, HTTPS for mic access), deployed from the git repo. Room to add one serverless function later if needed. |
 | Repository | **Public** GitHub repo. `.env` and any session recordings excluded; screenshots with personal browser chrome (bookmarks bar) cropped or excluded before the first push. |
-| Testing | Five layers, cheapest first: (1) unit tests; (2) browser tools against the real EspoCRM demo in local headless Chrome; (3) text-only conversation tests of the full agent brain, including injected interruptions; (4) automated end-to-end voice runs with Chrome using a WAV file as the mic, checked via logs and the Langfuse API; (5) live listening test by the owner. `BROWSER_MODE=local|browserbase` switch; layers 1–3 never use Browserbase or ElevenLabs, to stay within free tiers. |
+| Testing | Five layers, cheapest first: (1) unit tests; (2) browser tools against the real EspoCRM demo in local headless Chrome; (3) text-only conversation tests of the full agent brain, including injected interruptions; (4) automated end-to-end voice runs with Chrome using a WAV file as the mic, checked via logs and the Langfuse API; (5) live listening test by the owner. The browser runs the same way locally and deployed (headless Chromium in the bot); layers 1–3 never use ElevenLabs or Pipecat Cloud, to stay within free tiers and the $20 cap. |
 | Demo data | Agent proposes a sample contact by default (company must already exist in the EspoCRM demo); the visitor can override any detail at any time, before or during the run. |
-| Bot hosting | Pipecat Cloud (Docker image; Pipecat Cloud creates the Daily room per session). Local development runs the bot on this machine with the Daily API key. |
+| Bot hosting | Pipecat Cloud, **agent-3x profile** (1.5 vCPU, 3 GB) for headroom with Chromium plus video encoding; drop to agent-2x (1 vCPU, 2 GB) only if M5 measurements show 3x is far more than needed, Docker image with Chromium; Pipecat Cloud creates the Daily room per session. Local development runs the bot on this machine with the Daily API key. |
 | Submission | Live website styled after Cedric's demo (browser pane left, agent panel right, control bar bottom) + git repo |
 | Observability | Langfuse via Pipecat's OpenTelemetry tracing; JSON stdout logs; per-session record (transcript, state events, screenshots); Gemini request logs as a cross-check |
 | Language | Python (agent); the web page is a small separate front end |
@@ -154,7 +155,7 @@ These supersede the recommendations above where they differ.
 | Spoken language | English only |
 | Timeline | A few days; not a hard deadline |
 
-Reference: Cedric's own demo (supercedric.com/d/acme-2) runs on ElevenLabs conversational agents over LiveKit WebRTC and drives a mock app inside a sandboxed iframe. EspoCRM sends `X-Frame-Options: DENY`, so we stream a real hosted browser instead.
+Reference: Cedric's own demo (supercedric.com/d/acme-2) runs on ElevenLabs conversational agents over LiveKit WebRTC and drives a mock app inside a sandboxed iframe. EspoCRM sends `X-Frame-Options: DENY`, so we run a real browser inside the bot and stream its screen as video instead.
 
 ## Next steps
 

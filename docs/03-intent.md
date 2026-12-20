@@ -59,7 +59,7 @@ The demo is done when all of these hold:
 - Voice in and out, plus a typed chat fallback.
 - Read-only live browser view with an agent cursor and highlight.
 - Corrections, clarifying questions, status questions, out-of-scope replies, pause and cancel.
-- Hosted website (Pipecat Cloud + Daily + Browserbase), git repo, tracing in Langfuse.
+- Hosted website (Vercel page; bot with its own headless browser on Pipecat Cloud; Daily for audio and video), git repo, tracing in Langfuse.
 
 **Not in scope** (the agent says so plainly if asked)
 
@@ -73,10 +73,10 @@ The demo is done when all of these hold:
 ## 6. Constraints
 
 - **Shared public demo.** Other people use demo.us.espocrm.com at the same time, and it may reset. We identify our record by its ID, never by name.
-- **EspoCRM can't be embedded or scripted from our page** (`X-Frame-Options: DENY`), so the browser runs on Browserbase and is streamed.
-- **Third-party services:** Deepgram, Gemini, ElevenLabs, Daily/Pipecat Cloud, Browserbase and Langfuse are all on free or entry tiers. Their limits cap how many test calls we can run.
+- **EspoCRM can't be embedded or scripted from our page** (`X-Frame-Options: DENY`), so the browser runs inside the bot and its screen is streamed to the page as video.
+- **Third-party services:** Deepgram, Gemini, ElevenLabs, Daily and Langfuse are on free tiers; Pipecat Cloud is paid per minute under the $20 cap.
 - **Timeline:** target submission **Monday 21 December 2026**, which is the day this intent was written. Build time is therefore hours, not days: the spec must order work so that a working end-to-end demo exists early and the rest is layered on.
-- **Budget:** none. Every service must stay within its free tier; free-tier limits (concurrent sessions, browser minutes, characters, call minutes) are hard limits on testing and on evaluator traffic.
+- **Budget:** Pipecat Cloud is pay-per-use with a **$20 cap** (about 660 bot-minutes on agent-3x). Everything else stays on free tiers. Testing runs locally so it doesn't touch the cap.
 - **Submission rules:** the posting auto-rejects applications that don't follow instructions. Submit only the links the Typeform asks for.
 
 ## 7. Design principles
@@ -95,9 +95,10 @@ These settle trade-offs during the build without a meeting.
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| EspoCRM demo is down, reset or changed during evaluation | Demo fails through no fault of ours | Agent detects it and says so; recorded backup video (Browserbase session recording) |
-| Free-tier quota runs out during evaluation | Calls fail | Check every free-tier limit before submitting; keep our own testing light; cap call length (10 min) and end idle calls; agent explains clearly if a service refuses |
-| Live-view lag makes speech look ahead of the screen | Undermines goal 3 | Agent speaks after confirmed actions; cursor leads each click by about 0.5 s |
+| EspoCRM demo is down, reset or changed during evaluation | Demo fails through no fault of ours | Agent detects it and says so; recorded backup video |
+| Free-tier quota or the $20 cap runs out during evaluation | Calls fail | Check every limit before submitting; test locally; cap call length (10 min) and end idle calls; agent explains clearly if a service refuses |
+| Chromium and video encoding starve the audio of CPU | Choppy voice, slow replies | agent-3x profile (1.5 vCPU); 1024×640 at about 10 fps; frames only sent when the page changes; measure CPU locally before deploying |
+| Cold start of the larger image makes the first call slow | Evaluator waits or the session is dropped | Measure in M5; keep one instance warm during the evaluation window if needed (reserved rate, about $2.16/day on agent-3x) |
 | STT mishears names and emails | Wrong data saved | Read back and spell names and emails before saving |
 | Evaluator on a network that blocks UDP | Can't connect | Daily's TURN over TLS on 443 |
 | Several evaluators at once | Sessions collide | One bot, one browser session and one room per call; no shared state |

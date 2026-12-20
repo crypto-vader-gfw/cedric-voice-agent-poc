@@ -8,16 +8,29 @@ Library facts below were checked against the Pipecat, Browserbase and Gemini doc
 
 ---
 
-## 0. Decision needed first: the 1-hour Browserbase allowance
+## 0. Browser decision: Chromium inside the bot, streamed as video
 
-Browserbase's free plan includes **1 browser-hour in total**, sessions of at most **15 minutes**, and **3 concurrent** sessions ([plans](https://docs.browserbase.com/account/billing/plans.md)). With calls capped at 10 minutes, that is roughly 6 to 10 evaluator calls before the demo stops working, and none of our own testing can use it.
+**Decided 2026-12-21 (option B).** Browserbase's free plan allows only 1 browser-hour in total, 15-minute sessions and 3 at once ([plans](https://docs.browserbase.com/account/billing/plans.md)), which would stop the demo after a handful of evaluator calls. Instead:
 
-| Option | What it is | For | Against |
-| --- | --- | --- | --- |
-| **A. Browserbase, rationed (recommended for today)** | As designed. All our testing uses local Chrome (`BROWSER_MODE=local`); Browserbase is used only by the deployed site. Calls capped at 10 min, browser session closed the moment a call ends, 2 concurrent calls max. | Fastest path to a working demo; least new code. | Hard ceiling of about 1 hour of evaluator use. |
-| **B. Chromium inside the bot, streamed as Daily video** | The bot container runs headless Chromium with Playwright. Screenshots from Chrome's screencast are sent as the bot's video track in the Daily room; the page shows that track in the left pane. | No browser quota. Read-only by nature. Screen and voice travel together, so they stay in sync. Same path locally and deployed. | More new code (frame streaming), bigger Docker image, more memory per bot. Pipecat Cloud's resource limits need checking. |
+```
+Bot container (Pipecat Cloud, agent-3x: 1.5 vCPU, 3 GB)
+ ├─ headless Chromium ← Playwright drives EspoCRM
+ │    └─ Chrome screencast (Page.startScreencast): a JPEG each time the page repaints
+ ├─ frame pump: JPEG → RGB → OutputImageRawFrame → Daily transport video out
+ └─ audio pipeline (section 4.3)
+        │ one WebRTC connection carries bot audio + bot video
+        ▼
+Page: the bot's video track in a <video> element = the left pane (read-only by nature)
+```
 
-The browser layer is built behind one interface (section 6.1) so B can replace A without touching the agent. **Recommendation:** build A for today's submission, with B as the first thing after if the demo is live longer than a day or the quota runs low. **[Owner]** Confirm A, or choose B now.
+| Gains | Costs |
+| --- | --- |
+| No browser quota or session cap | Pipecat Cloud agent-3x at $0.03/min under the owner's $20 cap (about 660 bot-minutes) |
+| Screen and voice travel together, so they stay in sync | CPU shared by Chromium, JPEG decode, VP8 encode, VAD and turn model: the main technical risk |
+| Read-only without tricks: it's a video | Larger Docker image (Chromium + system libraries), slower cold start |
+| Same path locally and deployed; one fewer vendor | About 1.5 to 2 h more build time than Browserbase |
+
+Browserbase is no longer used. The browser layer still sits behind one interface (section 6.1).
 
 ---
 
@@ -30,12 +43,12 @@ Each milestone ends in something that runs and is tested. Times are estimates fo
 | M0 | Project skeleton | `uv sync` works; `pytest` runs; config loads `.env` | 1 | 20 min |
 | M1 | Browser layer against the real demo (local Chrome) | Script logs in, opens the form, fills, reads back, saves, verifies by record ID | 2 | 1.5 h |
 | M2 | Agent brain in text mode | A typed conversation creates a verified contact; §14 scenarios 2–5 pass as scripted tests | 3 | 2 h |
-| M3 | Voice locally | Talking to the bot through the runner's built-in client works end to end | 4 | 1 h |
-| M4 | Our web page, local | Cedric-style layout; transcript, status, chips; browser pane shows the live view | 4–5 | 1.5 h |
-| M5 | Deploy | Bot on Pipecat Cloud, page on Vercel, Browserbase in use; one full call from a phone works | 5 | 1.5 h |
+| M3 | Voice + screen video locally | Talking to the bot through the runner's built-in client works end to end, with the browser screen visible as the bot's video; CPU measured | 4 | 2 h |
+| M4 | Our web page, local | Cedric-style layout; transcript, status, chips; left pane plays the bot's video | 4–5 | 1.5 h |
+| M5 | Deploy | Bot (with Chromium) on Pipecat Cloud agent-3x, page on Vercel; one full call from a phone works; cold start measured | 5 | 2 h |
 | M6 | Hardening | Interruption and failure cases from workflow §11; latency targets checked in Langfuse | 3–5 | rest |
 
-Tracing (section 12) is wired in M2, so every later test leaves a trace. **First milestone that could be submitted: M5** (about 8 hours in). Section 16 lists cuts.
+Tracing (section 12) is wired in M2, so every later test leaves a trace. **First milestone that could be submitted: M5** (about 9.5 hours in). Section 16 lists cuts.
 
 ---
 
@@ -61,8 +74,8 @@ cedric-voice-agent-poc/
     tracing.py              # OpenTelemetry → Langfuse setup, tool spans
     browser/
       backend.py            # BrowserBackend interface
-      local.py              # local Chrome backend (dev + tests)
-      browserbase.py        # Browserbase backend (deployed)
+      chromium.py           # headless Chromium backend (local and deployed)
+      screencast.py         # CDP screencast → video frames for the Daily transport
       espocrm.py            # EspoCRM page object: selectors, read-back
       overlay.js            # injected cursor + highlight
       tools.py              # the tool functions the flows call
@@ -90,24 +103,25 @@ cedric-voice-agent-poc/
 - Dependencies (extras confirmed in Pipecat docs unless marked):
   - `pipecat-ai[runner,deepgram,google,elevenlabs,tracing]`, plus the Daily transport extra `daily` **(verify name)**
   - `opentelemetry-exporter-otlp`
-  - `browserbase`, `playwright`
+  - `playwright`, `pillow` (JPEG decode; switch to a turbojpeg binding if decoding shows up in CPU profiles)
   - `pipecatcloud` (session start in tests and the Vercel function's reference implementation) **(verify package name)**
   - dev: `pytest`, `pytest-asyncio`, `pyyaml`
 - **Pipecat Flows** is now part of Pipecat: import from `pipecat.flows` (the old `pipecat-ai-flows` package is deprecated).
 - **Web**: Node 24 (installed), Vite, TypeScript, `@pipecat-ai/client-js`, `@pipecat-ai/daily-transport`.
-- Local Chrome: Playwright uses the installed Google Chrome (`channel="chrome"`); no Chromium download (it failed earlier for lack of memory).
+- Browser: locally, Playwright uses the installed Google Chrome (`channel="chrome"`), since the Chromium download failed earlier for lack of memory. In the Docker image, Playwright's Chromium is installed with its system libraries. `BROWSER_CHANNEL` selects which.
 
 ### Configuration (`agent/config.py`)
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
 | `GOOGLE_API_KEY`, `DEEPGRAM_API_KEY`, `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` | Services | required |
-| `BROWSERBASE_API_KEY`, `BROWSERBASE_PROJECT_ID` | Hosted browser | required when `BROWSER_MODE=browserbase` |
 | `DAILY_API_KEY` | Local Daily rooms | required locally |
 | `PIPECAT_CLOUD_API_KEY` | Starting sessions (Vercel function only, never in the page) | required for deploy |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Tracing | tracing off if missing |
-| `BROWSER_MODE` | `local` or `browserbase` | `local` |
-| `BROWSER_HEADLESS` | Local backend headless or visible | `true` |
+| `BROWSER_CHANNEL` | `chrome` (installed Chrome, local) or `chromium` (Playwright's, in Docker) | `chrome` |
+| `BROWSER_HEADLESS` | Headless or a visible window (local debugging only) | `true` |
+| `VIDEO_WIDTH` / `VIDEO_HEIGHT` / `VIDEO_FPS` | Screen video size and rate | `1024` / `640` / `10` |
+| `VIDEO_JPEG_QUALITY` | Screencast JPEG quality | `60` |
 | `GEMINI_MODEL` | LLM model ID | `gemini-3.5-flash-lite` |
 | `CALL_MAX_SECONDS` | Hard call limit | `600` |
 | `IDLE_PROMPT_SECONDS` / `IDLE_END_SECONDS` | Silence handling | `45` / `90` |
@@ -137,11 +151,11 @@ if __name__ == "__main__":
 ### 4.2 Call lifecycle (`run_call`)
 
 1. Start a trace for the call (`call` span) with a call ID.
-2. Start the browser backend (section 6.1) **in parallel** with joining the Daily room.
-3. When the browser is ready: inject the overlay, log in (S0), open Home, send `browser_ready` with the live-view URL.
+2. Launch Chromium (section 6.1) **in parallel** with joining the Daily room.
+3. When both are ready: start the screencast (section 6.5) so the bot's video appears, inject the overlay, log in (S0), open Home, send `browser_ready`.
 4. Build and run the pipeline (4.3). The Flows manager starts at node `greet`.
 5. Enforce `CALL_MAX_SECONDS`: at limit − 30 s the agent says it has to wrap up; at the limit it ends the call.
-6. On end (participant left, End pressed, limit, error): close the browser session **first** (stops Browserbase billing), then flush traces, then leave the room.
+6. On end (participant left, End pressed, limit, error): stop the screencast, close Chromium, flush traces, end the pipeline. Ending promptly matters because Pipecat Cloud bills while the instance is in a session.
 
 ### 4.3 Pipeline
 
@@ -156,7 +170,8 @@ transport.input()
  → assistant context aggregator
 ```
 
-- `DailyTransport` with `DailyParams(audio_in_enabled=True, audio_out_enabled=True)`; video out only for option B.
+- `DailyTransport` with `DailyParams(audio_in_enabled=True, audio_out_enabled=True, video_out_enabled=True, video_out_is_live=False, video_out_width=VIDEO_WIDTH, video_out_height=VIDEO_HEIGHT, video_out_framerate=VIDEO_FPS)`. With `video_out_is_live=False` the transport re-sends the **latest** image at the frame rate, which suits a screencast that only produces frames when the page changes. Bitrate via `camera_out_send_settings` if needed (`video_out_bitrate` is deprecated).
+- The screencast's frames enter the pipeline at the output side (section 6.5), not through the LLM.
 - Turn detection: Smart Turn v3 is Pipecat's default user-turn stop strategy; keep the defaults first, tune in M6.
 - `enable_tracing=True`, `enable_turn_tracking=True`, `enable_metrics=True` on the pipeline worker (section 12).
 - RTVI processor on so the page gets transcripts, speaking events and our custom messages.
@@ -211,13 +226,11 @@ class CallState:
 ```python
 class BrowserBackend(Protocol):
     async def start(self) -> Page            # Playwright page, logged-out
-    def live_view_url(self) -> str | None    # None for local
+    async def cdp_session(self) -> CDPSession  # for the screencast
     async def close(self) -> None
 ```
 
-- **LocalBackend**: `chromium.launch(channel="chrome", headless=BROWSER_HEADLESS)`, viewport 1280×800.
-- **BrowserbaseBackend**: `Browserbase().sessions.create(project_id=…, api_timeout=CALL_MAX_SECONDS + 60)`; Playwright `connect_over_cdp(session.connect_url)`; page = `browser.contexts[0].pages[0]`. Live view from `sessions.debug(id).debuggerFullscreenUrl` + `&navbar=false`. Close = end the session via the API **(verify end-session call)**.
-- **Option B later**: `ContainerBackend` = LocalBackend + CDP screencast frames pushed to the Daily video track.
+- **ChromiumBackend** (the only backend): `chromium.launch(channel=BROWSER_CHANNEL, headless=BROWSER_HEADLESS, args=["--disable-gpu", "--no-sandbox" (container only), "--disable-dev-shm-usage"])`, viewport `VIDEO_WIDTH × VIDEO_HEIGHT` so the screencast needs no resizing. Same code locally and in Docker.
 
 ### 6.2 EspoCRM page object (`browser/espocrm.py`)
 
@@ -253,8 +266,18 @@ Tools call `pointAt` about 0.5 s before acting so viewers can follow.
 
 ### 6.4 Read-only pane
 
-- Option A: the page embeds the live-view URL in an `<iframe>` with `style="pointer-events:none"`, `tabindex="-1"` and `sandbox="allow-same-origin allow-scripts"`. That is the Browserbase docs' own read-only pattern; there is no API flag for it.
-- The page listens for the `browserbase-disconnected` message from the iframe and shows "Browser disconnected".
+The left pane is a `<video>` element playing the bot's video track, so there is nothing to click. Viewers see exactly what the bot's Chromium renders, including the overlay.
+
+### 6.5 Screencast → video (`browser/screencast.py`)
+
+1. On the page's CDP session: `Page.startScreencast` with `format="jpeg"`, `quality=VIDEO_JPEG_QUALITY`, `maxWidth=VIDEO_WIDTH`, `maxHeight=VIDEO_HEIGHT`, `everyNthFrame=1`.
+2. On each `Page.screencastFrame` event: acknowledge it immediately with `Page.screencastFrameAck(sessionId)` (Chrome sends the next frame only after an ack), then hand the base64 JPEG to a worker.
+3. Worker (in a thread, so the event loop and audio aren't blocked): decode JPEG → RGB bytes; if a newer frame arrived meanwhile, drop the older one.
+4. Push `OutputImageRawFrame(image=rgb_bytes, size=(w, h), format="RGB")` to the transport output **(verify field names)**. With `video_out_is_live=False` the transport keeps showing it until the next frame.
+5. Rate cap: decode at most `VIDEO_FPS` frames per second; skip the rest. Chrome only sends frames when the page repaints, so a still page costs almost nothing.
+6. Stop with `Page.stopScreencast` on call end. On page navigation the screencast keeps running on the same target **(verify; restart it after navigation if not)**.
+
+CPU budget to check in M3 (local) and M5 (agent-3x): the whole bot should stay under about 70% of its CPU during a fill sequence, with no audio underruns in the Pipecat logs. If it doesn't: lower `VIDEO_FPS` to 6, then resolution to 960×600, then JPEG quality.
 
 ---
 
@@ -340,7 +363,7 @@ Built-in RTVI events cover transcripts (user and bot), speaking started/stopped 
 
 | Type | Direction | Data |
 | --- | --- | --- |
-| `browser_ready` | bot → page | `{ live_view_url }` (null locally) |
+| `browser_ready` | bot → page | `{}`; logged in and on Home (the video track itself arrives through the transport) |
 | `status` | bot → page | `connecting` / `working` (during a browser action; listening/speaking come from RTVI) |
 | `step` | bot → page | `{ node, fields: {name: status} }` |
 | `chips` | bot → page | `[ "Go ahead", "Use my own details" ]` |
@@ -355,8 +378,9 @@ Built-in RTVI events cover transcripts (user and bot), speaking started/stopped 
 - **Stack**: Vite + vanilla TypeScript, no framework. `PipecatClient` with `DailyTransport`.
 - **Start**: `client.startBotAndConnect({ endpoint: START_URL })`.
   - Local: `START_URL = http://localhost:7860/start`, with `requestData: { transport: "daily", createDailyRoom: true }` (local runner).
-  - Deployed: `START_URL = /api/start`, a Vercel serverless function that calls `POST https://api.pipecat.daily.co/v1/public/{agent}/start` with `Authorization: Bearer PIPECAT_CLOUD_API_KEY` and `{ createDailyRoom: true }`, and returns the room URL and token. The key never reaches the browser. The function also refuses new calls when 2 are already running (protects the Browserbase quota) **(verify how to count active sessions; fallback: a simple in-memory limit is not reliable on serverless, so use Pipecat Cloud's max-agents setting)**.
-- **Layout**: matches `docs/Samples` (workflow §2): logo header; left pane (iframe, or a placeholder locally that says the browser is running headless); right panel (avatar, name, status, EN badge, timer, fullscreen, transcript, chips); bottom bar (keyboard, pause, voice orb, mic mute, end).
+  - Deployed: `START_URL = /api/start`, a Vercel serverless function that calls `POST https://api.pipecat.daily.co/v1/public/{agent}/start` with `Authorization: Bearer PIPECAT_CLOUD_API_KEY` and `{ createDailyRoom: true }`, and returns the room URL and token. The key never reaches the browser. Concurrency is capped by Pipecat Cloud's `--max-agents` (section 14), which protects the $20 cap; extra callers get "busy, try again in a minute".
+- **Left pane**: on `RTVIEvent.TrackStarted` for the bot's video track (also available as `client.tracks().bot.video`), attach it: `video.srcObject = new MediaStream([track])`, `muted`, `autoplay`, `playsinline`. Until it starts, show a "Starting the browser…" placeholder.
+- **Layout**: matches `docs/Samples` (workflow §2): logo header; left pane (the bot's video); right panel (avatar, name, status, EN badge, timer, fullscreen, transcript, chips); bottom bar (keyboard, pause, voice orb, mic mute, end).
 - **States**: pre-call, connecting, in call, post-call. "Start without a microphone" joins with mic off and shows the text box.
 - **Transcript**: agent lines white, visitor lines orange with "You:"; partial transcripts shown dim and replaced when final.
 - **Voice orb**: animates with bot audio level (from the client's audio level events **(verify)**).
@@ -367,9 +391,9 @@ Built-in RTVI events cover transcripts (user and bot), speaking started/stopped 
 ## 12. Observability
 
 - `setup_tracing(service_name="cedric-voice-agent", exporter=OTLPSpanExporter(...))` with the HTTP OTLP exporter pointed at Langfuse: endpoint `{LANGFUSE_BASE_URL}/api/public/otel`, header `Authorization: Basic base64(public:secret)` **(verify against Langfuse docs)**.
-- Pipeline worker: `enable_tracing=True`, `enable_turn_tracking=True`, `conversation_id=<call id>`, `additional_span_attributes={"browser_mode": …, "model": …}`.
+- Pipeline worker: `enable_tracing=True`, `enable_turn_tracking=True`, `conversation_id=<call id>`, `additional_span_attributes={"model": …, "video": "<w>x<h>@<fps>"}`.
 - Our own spans (`agent/tracing.py`): `tool.<name>` with attributes intent, args, result, read-back value, pass/fail, duration; `claim_guard.blocked`; `call.outcome` (saved / cancelled / failed / timeout) and `record_id` on the call span.
-- **Session record for v1 = the Langfuse trace** (transcript, tool spans, outcome) plus Browserbase's own session recording when deployed. Separate storage and screenshots are cut from v1 (was an open item).
+- **Session record for v1 = the Langfuse trace** (transcript, tool spans, outcome). Separate storage and screenshots are cut from v1 (was an open item). A screen recording of a good run is made by hand as the backup video.
 - stdout: JSON log lines for errors, reconnects and timeouts (Pipecat Cloud collects stdout).
 
 Latency checks in M6 read from the traces: visitor turn end → first bot audio (target < 1.2 s median), interruption → bot silent (< 300 ms median).
@@ -401,19 +425,19 @@ Latency checks in M6 read from the traces: visitor turn end → first bot audio 
 ### Bot → Pipecat Cloud
 
 ```dockerfile
-FROM dailyco/pipecat-base:latest-py3.12
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
-COPY pyproject.toml uv.lock .python-version ./
-RUN uv sync --frozen --no-dev        # (verify: install into the image's Python, not a separate venv)
+FROM dailyco/pipecat-base:latest-py3.12      # Debian 13; uv included; packages live in /app/.venv
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-install-project --no-dev   # pattern from the agent-images docs
+RUN uv run playwright install --with-deps chromium   # Chromium + its system libraries via apt
 COPY bot.py ./
 COPY agent ./agent
 ```
 
-- Option A needs no browser in the image (Browserbase). Option B would add Chromium and its system libraries.
-- Secrets: `pipecat cloud secrets set cedric-secrets --file .env` (only the keys the bot needs).
-- `pcc-deploy.toml`: agent name `cedric-voice-agent`, `secret_set = "cedric-secrets"`, image settings, and a max-agents cap of 2 **(verify field name)**.
-- Deploy: `pipecat cloud deploy`. One-time `pipecat cloud auth login` by the owner (browser sign-in).
-- Set `BROWSER_MODE=browserbase` in the secret set.
+- Don't copy files into `/app` (reserved by the base image). Any extra `apt-get` runs `apt-get update` in the same `RUN`.
+- Image grows by roughly 400 MB for Chromium; cold start measured in M5.
+- Secrets: `pipecat cloud secrets set cedric-secrets --file .env` (only the keys the bot needs), plus `BROWSER_CHANNEL=chromium`.
+- Deploy: `pipecat cloud deploy --profile agent-3x --max-agents 3 --secrets cedric-secrets`, or the same in `pcc-deploy.toml` (`agent_profile = "agent-3x"`, `secret_set = "cedric-secrets"`). `--max-session-duration` set to `CALL_MAX_SECONDS + 60` as a billing backstop. One-time `pipecat cloud auth login` by the owner (browser sign-in).
+- Warm instance: `min-agents` stays 0 (no idle cost). If M5 shows a cold start over about 20 s, set `min-agents 1` only during the evaluation window (reserved rate about $2.16/day on agent-3x).
 
 ### Page → Vercel
 
@@ -427,11 +451,11 @@ COPY agent ./agent
 
 | Service | Limit that matters | How we stay inside it |
 | --- | --- | --- |
-| Browserbase | 1 browser-hour total; 15 min per session; 3 concurrent; 5 sessions/min | Local Chrome for all testing; 10 min call cap; close on call end; 2 concurrent calls max (section 0) |
+| Pipecat Cloud | Paid: agent-3x $0.03/min in a session; owner's **$20 cap** | All testing local; 10 min call cap; idle hang-up; `--max-session-duration`; `--max-agents 3` |
 | Gemini | Free-tier requests per minute **(verify)** | Conversation tests run one at a time; low token use per turn |
 | ElevenLabs | Monthly character allowance on free plan **(verify amount)** | No TTS in layers 1–3; e2e visitor audio generated once |
 | Deepgram | Free signup credit | Plenty for this |
-| Daily / Pipecat Cloud | Free minutes / agent hours **(verify)** | Short calls; idle hang-up at 90 s |
+| Daily | 10,000 free participant-minutes/month; any video track bills the whole call at the video rate ($0.004/participant-min after the free minutes). Whether Pipecat Cloud sessions draw on the free minutes is unclear **(verify)** | Short calls; idle hang-up at 90 s |
 | Vercel | Hobby plan | One small function |
 | Langfuse | Free cloud tier event limit **(verify)** | Fine at this volume |
 
@@ -443,7 +467,7 @@ Check each **(verify)** item on the dashboards before submitting.
 
 Cut from the bottom up; everything above the line is the minimum credible demo.
 
-1. Voice, read-only browser view, the sample-or-your-details flow, verified save, honest status.
+1. Voice, the browser screen as video, the sample-or-your-details flow, verified save, honest status.
 2. Corrections before save, clarifying questions, out-of-scope reply.
 3. Our custom page styling (the runner's prebuilt client works for a first submission only if pressed).
 
@@ -461,13 +485,14 @@ Cut from the bottom up; everything above the line is the minimum credible demo.
 
 | Item | Where it's settled |
 | --- | --- |
-| Browser option A or B | Owner, now (section 0) |
+| `OutputImageRawFrame` field names; screencast behaviour across navigation | M3 |
+| CPU headroom on agent-3x; cold start time of the Chromium image | M3 (local), M5 (deployed) |
 | Sample contact's company (must exist in the demo) | M1 |
 | Exact first/last name input selectors; duplicate-warning dialog; edit-view URL | M1 |
 | Cookie-authenticated REST check of the saved record | M1 |
-| Gemini rate limits, ElevenLabs allowance, Pipecat Cloud/Daily free minutes, Langfuse limits | Before M5 |
+| Gemini rate limits, ElevenLabs allowance, Daily free minutes under Pipecat Cloud, Langfuse limits | Before M5 |
 | Langfuse OTLP endpoint and auth header | M2 |
-| Pipecat Cloud max-agents setting; Dockerfile uv install pattern | M5 |
+| Bot entry signature for the deployed base image (`RunnerArguments` vs `DailySessionArguments`: the two docs differ) | M5 |
 
 ---
 
@@ -475,5 +500,6 @@ Cut from the bottom up; everything above the line is the minimum credible demo.
 
 - Pipecat Cloud: [Daily WebRTC sessions](https://docs.pipecat.ai/pipecat-cloud/guides/daily-webrtc.md), [agent images](https://docs.pipecat.ai/pipecat-cloud/fundamentals/agent-images.md), [deploy](https://docs.pipecat.ai/pipecat-cloud/fundamentals/deploy.md), [secrets](https://docs.pipecat.ai/pipecat-cloud/fundamentals/secrets.md)
 - Pipecat: [running bots locally](https://docs.pipecat.ai/pipecat/deployment/running-bots-locally.md), [development runner](https://docs.pipecat.ai/api-reference/server/utilities/runner/guide.md), [Flows functions](https://docs.pipecat.ai/pipecat/flows/functions.md), [interruptions](https://docs.pipecat.ai/pipecat/fundamentals/interruptions.md), [OpenTelemetry](https://docs.pipecat.ai/api-reference/server/utilities/opentelemetry.md), [Smart Turn](https://docs.pipecat.ai/api-reference/server/utilities/turn-detection/smart-turn-overview.md), [Deepgram STT](https://docs.pipecat.ai/api-reference/server/services/stt/deepgram.md), [Google LLM](https://docs.pipecat.ai/api-reference/server/services/llm/google.md), [ElevenLabs TTS](https://docs.pipecat.ai/api-reference/server/services/tts/elevenlabs.md), [Silero VAD](https://docs.pipecat.ai/api-reference/server/services/vad/silero-vad-analyzer.md), [custom messaging](https://docs.pipecat.ai/client/guides/custom-messaging.md), [JS Daily transport](https://docs.pipecat.ai/api-reference/client/js/transports/daily.md)
-- Browserbase: [Python SDK](https://docs.browserbase.com/reference/sdk/python.md), [live view](https://docs.browserbase.com/platform/browser/observability/session-live-view.md), [live URLs API](https://docs.browserbase.com/reference/api/session-live-urls.md), [timeouts](https://docs.browserbase.com/platform/browser/long-sessions/timeouts.md), [plans](https://docs.browserbase.com/account/billing/plans.md)
+- Pipecat video and scaling: [transport params](https://docs.pipecat.ai/api-reference/server/services/transport/transport-params.md), [Daily transport](https://docs.pipecat.ai/api-reference/server/services/transport/daily.md), [JS client methods](https://docs.pipecat.ai/api-reference/client/js/client-methods.md), [JS callbacks](https://docs.pipecat.ai/api-reference/client/js/callbacks.md), [scaling](https://docs.pipecat.ai/pipecat-cloud/fundamentals/scaling.md), [base image](https://github.com/daily-co/pipecat-cloud-images/tree/main/pipecat-base)
+- Pricing: [Pipecat Cloud](https://www.daily.co/pricing/pipecat-cloud), [Daily WebRTC](https://www.daily.co/pricing/webrtc-infrastructure/), [Browserbase plans](https://docs.browserbase.com/account/billing/plans.md) (why option A was dropped)
 - Gemini: [models](https://aistudio.google.com/docs/models), [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite), [pricing](https://aistudio.google.com/docs/pricing)

@@ -73,10 +73,10 @@ footer{border-top:1.5px solid var(--rule)}
 <header class="band">
   <div class="in">
     <h1>Cedric demo architecture</h1>
-    <p>Each call gets its own Daily room, bot instance and hosted browser. Our side opens no inbound ports, and the agent only calls a browser action done after reading the result back from the page.</p>
+    <p>Each call gets its own Daily room and its own bot, which runs a headless browser and streams that browser's screen to the visitor as video. Our side opens no inbound ports, and the agent only calls a browser action done after reading the result back from the page.</p>
     <ul class="facts">
-      <li><b>1 call</b>one Daily room, one bot, one Browserbase session</li>
-      <li><b>7 services</b>all on free tiers, no paid plans</li>
+      <li><b>1 call</b>one Daily room, one bot with its own Chromium</li>
+      <li><b>$20 cap</b>Pipecat Cloud pay-per-use; everything else on free tiers</li>
       <li><b>0 inbound ports</b>the bot only makes outbound connections</li>
     </ul>
     <p class="small">Drawn 21 Dec 2026 from docs 01 to 03 (build decisions, workflow description, intent).</p>
@@ -96,21 +96,21 @@ footer{border-top:1.5px solid var(--rule)}
 
 <section class="band" id="system">
   <div class="in">
-    <h2>The visitor's page talks to one bot through Daily; the bot drives a hosted browser</h2>
-    <p class="lead">Audio and data run over WebRTC through Daily. The bot calls Deepgram, Gemini and ElevenLabs for speech and reasoning, sends traces to Langfuse, and drives Chromium on Browserbase over the Chrome DevTools Protocol. The visitor watches that browser through a read-only live-view stream.</p>
+    <h2>The visitor's page talks to one bot through Daily; the bot drives its own browser</h2>
+    <p class="lead">Audio, video and data run over one WebRTC connection through Daily. The bot calls Deepgram, Gemini and ElevenLabs for speech and reasoning, sends traces to Langfuse, and drives a headless Chromium inside its own container. Chromium's screen goes to the visitor as the bot's video, so the view is read-only and in step with the voice.</p>
     <figure>
       <div class="fig">
-        <svg viewBox="0 0 1200 620" role="img" aria-label="System map: the visitor's web page connects through Daily to a bot on Pipecat Cloud, which calls Deepgram, Gemini, ElevenLabs, Browserbase and Langfuse; Browserbase streams a read-only live view back to the page.">
+        <svg viewBox="0 0 1200 560" role="img" aria-label="System map: the visitor's web page connects through Daily to a bot on Pipecat Cloud, which calls Deepgram, Gemini, ElevenLabs and Langfuse and runs its own Chromium on the EspoCRM demo; the browser screen returns to the page as the bot's video.">
           <defs>
             <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
           </defs>
 
           <!-- Column A: visitor's browser -->
-          <rect class="c" x="20" y="40" width="280" height="560" rx="10"/>
+          <rect class="c" x="20" y="40" width="280" height="500" rx="10"/>
           <text class="t" x="36" y="64">Visitor's browser</text>
           <rect class="o" x="40" y="80" width="240" height="70" rx="8"/>
           <text class="t" x="56" y="108">Live EspoCRM view</text>
-          <text class="s" x="56" y="127">read-only iframe · no clicks</text>
+          <text class="s" x="56" y="127">the bot's video · read-only</text>
           <rect class="o" x="40" y="170" width="240" height="60" rx="8"/>
           <text class="t" x="56" y="196">Agent panel</text>
           <text class="s" x="56" y="214">status · transcript · chips</text>
@@ -125,6 +125,7 @@ footer{border-top:1.5px solid var(--rule)}
           <text class="s" x="56" y="494">browser echo cancellation</text>
           <line class="l" x1="160" y1="312" x2="160" y2="348" marker-start="url(#a1)" marker-end="url(#a1)"/>
           <line class="l" x1="160" y1="412" x2="160" y2="448" marker-start="url(#a1)" marker-end="url(#a1)"/>
+          <polyline class="v" points="40,380 30,380 30,115 38,115" marker-end="url(#a1)"/>
 
           <!-- Column B -->
           <rect class="x" x="360" y="150" width="200" height="60" rx="8"/>
@@ -142,14 +143,14 @@ footer{border-top:1.5px solid var(--rule)}
           <line class="l" x1="282" y1="390" x2="358" y2="390" marker-start="url(#a1)" marker-end="url(#a1)"/>
           <text class="s" x="292" y="382">WebRTC</text>
           <polyline class="l" points="562,385 610,385 610,102 638,102" marker-start="url(#a1)" marker-end="url(#a1)"/>
-          <text class="s" transform="translate(604,300) rotate(-90)">audio + data</text>
+          <text class="s" transform="translate(604,320) rotate(-90)">audio · video · data</text>
 
           <!-- Column C: bot -->
-          <rect class="c" x="620" y="40" width="300" height="560" rx="10"/>
+          <rect class="c" x="620" y="40" width="300" height="500" rx="10"/>
           <text class="t" x="636" y="64">Bot instance on Pipecat Cloud</text>
           <rect class="o" x="640" y="80" width="260" height="45" rx="8"/>
           <text class="t" x="656" y="100">Daily transport</text>
-          <text class="s" x="656" y="117">audio in and out · RTVI events</text>
+          <text class="s" x="656" y="117">audio in/out · video out · RTVI</text>
           <rect class="o" x="640" y="140" width="260" height="45" rx="8"/>
           <text class="t" x="656" y="160">Voice activity + turn end</text>
           <text class="s" x="656" y="177">Silero VAD · detects barge-in</text>
@@ -165,18 +166,15 @@ footer{border-top:1.5px solid var(--rule)}
           <text class="s" x="652" y="374">fields · statuses</text>
           <text class="s" x="652" y="388">record ID</text>
           <rect class="o" x="780" y="335" width="120" height="60" rx="8"/>
-          <text class="t" x="792" y="358">Browser tools</text>
-          <text class="s" x="792" y="374">Playwright CDP</text>
-          <text class="s" x="792" y="388">act + read back</text>
+          <text class="t" x="792" y="358">Browser</text>
+          <text class="s" x="792" y="374">headless Chromium</text>
+          <text class="s" x="792" y="388">acts · streams video</text>
           <rect class="o" x="640" y="410" width="260" height="45" rx="8"/>
           <text class="t" x="656" y="430">Text-to-speech service</text>
           <text class="s" x="656" y="447">streams text to ElevenLabs</text>
           <rect class="o" x="640" y="470" width="260" height="45" rx="8"/>
           <text class="t" x="656" y="490">Tracing</text>
           <text class="s" x="656" y="507">OpenTelemetry spans per turn</text>
-          <rect class="o" x="640" y="530" width="260" height="45" rx="8"/>
-          <text class="t" x="656" y="550">Session record</text>
-          <text class="s" x="656" y="567">transcript · events · screenshots</text>
 
           <line class="l" x1="770" y1="126" x2="770" y2="139" marker-end="url(#a1)"/>
           <line class="l" x1="770" y1="186" x2="770" y2="199" marker-end="url(#a1)"/>
@@ -185,6 +183,7 @@ footer{border-top:1.5px solid var(--rule)}
           <line class="l" x1="840" y1="321" x2="840" y2="334" marker-start="url(#a1)" marker-end="url(#a1)"/>
           <line class="l" x1="770" y1="321" x2="770" y2="409" marker-end="url(#a1)"/>
           <polyline class="l" points="640,432 630,432 630,112 638,112" marker-end="url(#a1)"/>
+          <polyline class="v" points="900,345 912,345 912,118 902,118" marker-end="url(#a1)"/>
 
           <!-- Column D: services -->
           <rect class="o" x="980" y="62" width="16" height="16" rx="3"/><text x="1004" y="75">Our code</text>
@@ -198,34 +197,24 @@ footer{border-top:1.5px solid var(--rule)}
           <rect class="x" x="980" y="263" width="200" height="45" rx="8"/>
           <text class="t" x="996" y="283">Google Gemini</text>
           <text class="s" x="996" y="300">LLM · tool calling</text>
-          <rect class="x" x="980" y="330" width="200" height="80" rx="8"/>
-          <text class="t" x="996" y="350">Browserbase</text>
-          <text class="s" x="996" y="366">hosted Chromium · live view</text>
-          <rect class="n" x="996" y="376" width="168" height="26" rx="5"/>
-          <text x="1008" y="394">demo.us.espocrm.com</text>
+          <rect class="x" x="980" y="340" width="200" height="50" rx="8"/>
+          <text class="t" x="996" y="361">EspoCRM demo</text>
+          <text class="s" x="996" y="378">demo.us.espocrm.com</text>
           <rect class="x" x="980" y="415" width="200" height="45" rx="8"/>
           <text class="t" x="996" y="435">ElevenLabs</text>
           <text class="s" x="996" y="452">text-to-speech</text>
           <rect class="x" x="980" y="470" width="200" height="45" rx="8"/>
           <text class="t" x="996" y="490">Langfuse</text>
           <text class="s" x="996" y="507">traces · latency</text>
-          <rect class="q" x="980" y="530" width="200" height="45" rx="8"/>
-          <text class="t" x="996" y="550">Session storage</text>
-          <text class="s" x="996" y="567">service chosen in the spec</text>
 
           <line class="l" x1="902" y1="222" x2="978" y2="222" marker-start="url(#a1)" marker-end="url(#a1)"/><text class="s" x="926" y="215">WSS</text>
           <line class="l" x1="902" y1="285" x2="978" y2="285" marker-start="url(#a1)" marker-end="url(#a1)"/><text class="s" x="920" y="278">HTTPS</text>
-          <line class="l" x1="902" y1="365" x2="978" y2="365" marker-start="url(#a1)" marker-end="url(#a1)"/><text class="s" x="926" y="358">CDP</text>
+          <line class="l" x1="902" y1="365" x2="978" y2="365" marker-start="url(#a1)" marker-end="url(#a1)"/><text class="s" x="922" y="358">HTTPS</text>
           <line class="l" x1="902" y1="437" x2="978" y2="437" marker-start="url(#a1)" marker-end="url(#a1)"/><text class="s" x="926" y="430">WSS</text>
           <line class="l" x1="902" y1="492" x2="978" y2="492" marker-end="url(#a1)"/><text class="s" x="924" y="485">OTLP</text>
-          <line class="l" x1="902" y1="552" x2="978" y2="552" marker-end="url(#a1)"/><text class="s" x="918" y="545">upload</text>
-
-          <!-- live view stream -->
-          <polyline class="v" points="1180,345 1192,345 1192,22 310,22 310,115 282,115" marker-end="url(#a1)"/>
-          <text class="s" x="700" y="15" text-anchor="middle">live-view video stream into the read-only pane</text>
         </svg>
       </div>
-      <figcaption>The left column is our web page; the middle column is our Python bot, one instance per call. Inside the bot, audio flows down from the transport through turn detection and speech-to-text into Pipecat Flows, and speech flows back up from text-to-speech to the transport. Browser tools and workflow state sit beside the model, never inside it.</figcaption>
+      <figcaption>The left column is our web page; the middle column is our Python bot, one instance per call on Pipecat Cloud's agent-3x profile. Inside the bot, audio flows down from the transport through turn detection and speech-to-text into Pipecat Flows, and speech flows back up from text-to-speech to the transport. The dashed lines are the screen video: Chromium's screencast goes out through the transport and arrives in the page's left pane. Browser and workflow state sit beside the model, never inside it.</figcaption>
     </figure>
   </div>
 </section>
@@ -233,10 +222,10 @@ footer{border-top:1.5px solid var(--rule)}
 <section class="band" id="startup">
   <div class="in">
     <h2>A call starts in under ten seconds and ends with a verified save</h2>
-    <p class="lead">The page asks Pipecat Cloud for a bot; the bot opens the browser, logs in and greets. Steps 9, 10, 13 and 15 travel over the Daily connection. The final "saved" line is only sent after step 14 has checked the record on the page.</p>
+    <p class="lead">The page asks our Vercel function to start a bot on Pipecat Cloud; the bot launches its browser, starts streaming the screen, logs in and greets. Steps 9, 10, 13 and 15 travel over the Daily connection. The final "saved" line is only sent after step 14 has checked the record on the page.</p>
     <figure>
       <div class="fig">
-        <svg viewBox="0 0 1200 630" role="img" aria-label="Sequence: the page starts a session on Pipecat Cloud, joins Daily, the bot opens Browserbase and logs in, greets, then types, reads back, saves and verifies before saying saved.">
+        <svg viewBox="0 0 1200 630" role="img" aria-label="Sequence: the page starts a session on Pipecat Cloud, joins Daily, the bot launches Chromium, streams its screen as video and logs in, greets, then types, reads back, saves and verifies before saying saved.">
           <defs>
             <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
             <marker id="g2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="gf" d="M0 0L10 5L0 10z"/></marker>
@@ -244,7 +233,7 @@ footer{border-top:1.5px solid var(--rule)}
           <rect class="o" x="20" y="20" width="180" height="40" rx="8"/><text class="t" x="110" y="45" text-anchor="middle">Web page</text>
           <rect class="x" x="245" y="20" width="180" height="40" rx="8"/><text class="t" x="335" y="45" text-anchor="middle">Pipecat Cloud</text>
           <rect class="o" x="470" y="20" width="180" height="40" rx="8"/><text class="t" x="560" y="45" text-anchor="middle">Bot</text>
-          <rect class="x" x="700" y="20" width="200" height="40" rx="8"/><text class="t" x="800" y="45" text-anchor="middle">Browserbase + EspoCRM</text>
+          <rect class="x" x="700" y="20" width="200" height="40" rx="8"/><text class="t" x="800" y="45" text-anchor="middle">Bot's Chromium + EspoCRM</text>
           <rect class="x" x="950" y="20" width="220" height="40" rx="8"/><text class="t" x="1060" y="45" text-anchor="middle">Deepgram · Gemini · ElevenLabs</text>
           <line class="d" x1="110" y1="60" x2="110" y2="615"/>
           <line class="d" x1="335" y1="60" x2="335" y2="615"/>
@@ -252,12 +241,12 @@ footer{border-top:1.5px solid var(--rule)}
           <line class="d" x1="800" y1="60" x2="800" y2="615"/>
           <line class="d" x1="1060" y1="60" x2="1060" y2="615"/>
 
-          <line class="l" x1="112" y1="95" x2="333" y2="95" marker-end="url(#a2)"/><text x="222" y="88" text-anchor="middle">1 start session (public key)</text>
+          <line class="l" x1="112" y1="95" x2="333" y2="95" marker-end="url(#a2)"/><text x="222" y="88" text-anchor="middle">1 start (via Vercel function)</text>
           <line class="l" x1="337" y1="130" x2="558" y2="130" marker-end="url(#a2)"/><text x="447" y="123" text-anchor="middle">2 spawn bot + room token</text>
           <line class="l" x1="333" y1="165" x2="112" y2="165" marker-end="url(#a2)"/><text x="222" y="158" text-anchor="middle">3 room URL + token</text>
-          <line class="l" x1="112" y1="200" x2="558" y2="200" marker-start="url(#a2)" marker-end="url(#a2)"/><text x="335" y="193" text-anchor="middle">4 both join the Daily room · WebRTC audio + data</text>
-          <line class="l" x1="562" y1="235" x2="798" y2="235" marker-end="url(#a2)"/><text x="680" y="228" text-anchor="middle">5 create session · connect CDP</text>
-          <line class="l" x1="558" y1="270" x2="112" y2="270" marker-end="url(#a2)"/><text x="335" y="263" text-anchor="middle">6 browser_ready: live-view URL → left pane</text>
+          <line class="l" x1="112" y1="200" x2="558" y2="200" marker-start="url(#a2)" marker-end="url(#a2)"/><text x="335" y="193" text-anchor="middle">4 both join the Daily room · WebRTC audio, video, data</text>
+          <line class="l" x1="562" y1="235" x2="798" y2="235" marker-end="url(#a2)"/><text x="680" y="228" text-anchor="middle">5 launch Chromium · start screencast</text>
+          <line class="v" x1="558" y1="270" x2="112" y2="270" marker-end="url(#a2)"/><text x="335" y="263" text-anchor="middle">6 bot video track: the screen → left pane</text>
           <line class="l" x1="562" y1="305" x2="798" y2="305" marker-end="url(#a2)"/><text x="680" y="298" text-anchor="middle">7 one-click login · open home</text>
           <line class="l" x1="562" y1="340" x2="1058" y2="340" marker-end="url(#a2)"/><text x="810" y="333" text-anchor="middle">8 greeting text → speech</text>
           <line class="l" x1="558" y1="375" x2="112" y2="375" marker-end="url(#a2)"/><text x="335" y="368" text-anchor="middle">9 "Hi, I'm Cedric…" audio</text>
@@ -269,7 +258,7 @@ footer{border-top:1.5px solid var(--rule)}
           <line class="g" x1="558" y1="585" x2="112" y2="585" marker-end="url(#g2)"/><text class="gt" x="335" y="578" text-anchor="middle">15 "Saved" only after step 14 passes</text>
         </svg>
       </div>
-      <figcaption>Steps 1 to 7 are set-up and target under 8 seconds. Steps 11 to 13 repeat for each field. Green marks the proof step: the record ID comes from the URL after Save, and its fields are read from the detail view before the agent says "saved".</figcaption>
+      <figcaption>Steps 1 to 7 are set-up and target under 8 seconds once the bot is warm; a cold start of the Chromium image adds time, measured at deploy. From step 6 on, every screen change reaches the visitor as video over the same connection as the voice. Steps 11 to 13 repeat for each field. Green marks the proof step: the record ID comes from the URL after Save, and its fields are read from the detail view before the agent says "saved".</figcaption>
     </figure>
   </div>
 </section>
@@ -441,21 +430,20 @@ footer{border-top:1.5px solid var(--rule)}
 
 <section class="band" id="parts">
   <div class="in">
-    <h2>Seven services, each with one job and its own key</h2>
-    <p class="lead">All keys sit in <code>.env</code> locally and in Pipecat Cloud's secret store when deployed. The only key that reaches the visitor's browser is Pipecat Cloud's public key, which can only start sessions.</p>
+    <h2>Six services, each with one job and its own key</h2>
+    <p class="lead">All keys sit in <code>.env</code> locally, in Pipecat Cloud's secret store for the bot, and in Vercel's environment for the start function. No key reaches the visitor's browser.</p>
     <div class="scroll">
       <table class="stack">
         <thead><tr><th>Component</th><th>Runs on</th><th>Talks to</th><th>Over</th><th>Secrets</th></tr></thead>
         <tbody>
-          <tr><td>Web page</td><td>Vercel, free tier, deployed from the private git repo</td><td>Pipecat Cloud API, Daily, Browserbase live view</td><td>HTTPS, WebRTC, iframe</td><td><code>PIPECAT_CLOUD_API_KEY</code> (public key only)</td></tr>
-          <tr><td>Bot</td><td>Pipecat Cloud, Docker image built from <code>uv.lock</code></td><td>Daily, Deepgram, Gemini, ElevenLabs, Browserbase, Langfuse</td><td>WebRTC, WSS, HTTPS, CDP, OTLP</td><td>All service keys, as Pipecat Cloud secrets</td></tr>
+          <tr><td>Web page</td><td>Vercel, free tier, deployed from the public git repo; a serverless function starts calls</td><td>Pipecat Cloud API (from the function), Daily</td><td>HTTPS, WebRTC</td><td><code>PIPECAT_CLOUD_API_KEY</code> in Vercel's environment only</td></tr>
+          <tr><td>Bot</td><td>Pipecat Cloud agent-3x (1.5 vCPU, 3 GB), Docker image with Chromium, built from <code>uv.lock</code></td><td>Daily, Deepgram, Gemini, ElevenLabs, Langfuse, EspoCRM (through its Chromium)</td><td>WebRTC, WSS, HTTPS, OTLP</td><td>All service keys, as Pipecat Cloud secrets</td></tr>
           <tr><td>Daily</td><td>Daily cloud</td><td>Page and bot</td><td>WebRTC over UDP, or TURN over TLS on 443</td><td><code>DAILY_API_KEY</code> (local development)</td></tr>
           <tr><td>Deepgram</td><td>Deepgram cloud</td><td>Bot</td><td>Streaming WSS</td><td><code>DEEPGRAM_API_KEY</code></td></tr>
           <tr><td>Gemini</td><td>Google</td><td>Bot</td><td>Streaming HTTPS</td><td><code>GOOGLE_API_KEY</code></td></tr>
           <tr><td>ElevenLabs</td><td>ElevenLabs cloud</td><td>Bot</td><td>Streaming WSS</td><td><code>ELEVENLABS_API_KEY</code>, <code>ELEVENLABS_VOICE_ID</code></td></tr>
-          <tr><td>Browserbase</td><td>Browserbase cloud</td><td>Bot (control), page (live view), EspoCRM</td><td>CDP over WSS, HTTPS</td><td><code>BROWSERBASE_API_KEY</code>, <code>BROWSERBASE_PROJECT_ID</code></td></tr>
           <tr><td>Langfuse</td><td>Langfuse cloud</td><td>Bot</td><td>OTLP over HTTPS</td><td><code>LANGFUSE_PUBLIC_KEY</code>, <code>LANGFUSE_SECRET_KEY</code>, <code>LANGFUSE_BASE_URL</code></td></tr>
-          <tr><td>EspoCRM demo</td><td>EspoCRM's public server</td><td>Browserbase's Chromium only</td><td>HTTPS</td><td>None: one-click Administrator login</td></tr>
+          <tr><td>EspoCRM demo</td><td>EspoCRM's public server</td><td>The bot's Chromium only</td><td>HTTPS</td><td>None: one-click Administrator login</td></tr>
         </tbody>
       </table>
     </div>
@@ -465,22 +453,23 @@ footer{border-top:1.5px solid var(--rule)}
 <section class="band" id="deploy">
   <div class="in">
     <h2>Local and deployed runs use the same code, lockfile and services</h2>
-    <p class="lead">Only two things change between them: who creates the Daily room, and where the secrets come from.</p>
+    <p class="lead">Only three things change between them: who creates the Daily room, where the secrets come from, and which Chromium build runs (your installed Chrome locally, Playwright's Chromium in Docker).</p>
     <div class="two">
       <div class="card">
         <h3>Local development</h3>
         <ul>
           <li>Bot runs in the project's uv <code>.venv</code> on this PC (<code>uv sync</code>, then run).</li>
           <li>A small local script creates the Daily room with <code>DAILY_API_KEY</code> and starts the bot in it.</li>
-          <li>Web page served locally; same Browserbase, speech services and Langfuse.</li>
+          <li>Headless Chrome runs on this PC and streams into the call exactly as in production.</li>
+          <li>Web page served locally; same speech services and Langfuse.</li>
           <li>Secrets read from <code>.env</code>.</li>
         </ul>
       </div>
       <div class="card">
         <h3>Deployed</h3>
         <ul>
-          <li>Docker image installs from the same <code>uv.lock</code> (<code>uv sync --frozen</code>) and is deployed to Pipecat Cloud.</li>
-          <li>The page starts sessions with the public key; Pipecat Cloud creates the Daily room.</li>
+          <li>Docker image installs from the same <code>uv.lock</code>, adds Playwright's Chromium, and is deployed to Pipecat Cloud on agent-3x, max 3 at once.</li>
+          <li>The page calls our Vercel function, which starts the session; Pipecat Cloud creates the Daily room.</li>
           <li>Web page on Vercel (HTTPS, needed for the microphone); its URL is what goes in the Typeform.</li>
           <li>Secrets in a Pipecat Cloud secret set.</li>
         </ul>
@@ -511,7 +500,7 @@ footer{border-top:1.5px solid var(--rule)}
 
 <footer class="band">
   <div class="in">
-    <p class="small">Still to settle in the spec: the session storage service, EspoCRM's duplicate-warning dialog, and whether Browserbase's live view has a view-only mode or relies on the iframe blocking input.</p>
+    <p class="small">To measure during the build: CPU headroom for Chromium plus video encoding on agent-3x, the cold start of the Chromium image, and EspoCRM's duplicate-warning dialog.</p>
   </div>
 </footer>
 

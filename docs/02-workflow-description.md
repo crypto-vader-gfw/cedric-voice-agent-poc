@@ -12,21 +12,22 @@ This document describes the workflow end to end: what the visitor sees, every Es
 
 ```
 Visitor's browser: our web page
- ├─ Left pane:   Browserbase live-view iframe, read-only (the real EspoCRM page)
+ ├─ Left pane:   the bot's video track = the bot's browser screen (read-only by nature)
  ├─ Right panel: agent tile, status, transcript, suggestion chips
  └─ Bottom bar:  text input · pause · voice orb · mic mute · end
-        │ mic + speaker audio, and data messages (transcript, status, step, chips)
+        │ mic audio up; bot audio + bot video + data messages down
         ▼
 Daily (WebRTC media servers, STUN/TURN handled)
         ▼
-Agent server (Python, Pipecat)
+Bot (Python, Pipecat, on Pipecat Cloud agent-3x)
  ├─ Deepgram STT → Gemini LLM (in Pipecat Flows) → ElevenLabs TTS
  ├─ Workflow state (fields, steps, what is verified)
- ├─ Browser tools: Playwright over CDP → Browserbase session → demo.us.espocrm.com
- └─ Tracing: OpenTelemetry → Langfuse; JSON logs → stdout; session record → storage
+ ├─ Headless Chromium driven by Playwright → demo.us.espocrm.com
+ ├─ Screencast: Chrome repaints → JPEG → video frames → Daily video out
+ └─ Tracing: OpenTelemetry → Langfuse; JSON logs → stdout
 ```
 
-One visitor call = one Daily room + one Pipecat bot process + one Browserbase session. All three are created at call start and torn down at call end.
+One visitor call = one Daily room + one bot instance with its own Chromium. Both are created at call start and torn down at call end.
 
 ---
 
@@ -37,7 +38,7 @@ The page copies the layout of Cedric's own demo (`docs/Samples/*.png`).
 | Area | Contents | Behaviour |
 | --- | --- | --- |
 | Header | Logo and product name | Static |
-| Left pane | Live view of the hosted browser showing EspoCRM | **Read-only.** The iframe takes no mouse or keyboard input (`pointer-events: none`, not focusable; plus Browserbase's view-only live-view option if available). An orange "Cedric" cursor and a highlight box show what the agent is about to click or type into. |
+| Left pane | The bot's video: its browser screen showing EspoCRM | **Read-only by nature**: it is a video element, so there is nothing to click. An orange "Cedric" cursor and a highlight box, drawn inside the EspoCRM page, show what the agent is about to click or type into. |
 | Right panel, top | Agent avatar, name, status (`Connecting`, `Listening`, `Thinking`, `Speaking`, `Working`), EN badge, call timer, fullscreen toggle | Status is driven by bot events |
 | Right panel, body | Transcript: agent lines in white, visitor lines in orange prefixed "You:"; the current agent line is brighter | Streams as words are spoken |
 | Right panel, bottom | Suggestion chips, e.g. "Add a contact", "Show me how to add a contact" | Clicking a chip sends that text as if spoken |
@@ -57,13 +58,13 @@ Page states:
 1. Visitor clicks **Start the demo**.
 2. The page asks Pipecat Cloud to start a session for our agent (public API key, with "create a Daily room" on). Pipecat Cloud creates the Daily room, starts a bot instance and returns the room URL and token.
 3. The page joins the Daily room.
-4. The bot starts a Browserbase session, connects Playwright to it, sends the live-view URL to the page (`browser_ready` message, section 12), and runs **Login** (screen S0 below), then opens the EspoCRM home page. The page loads the live-view URL into the left pane.
+4. The bot launches headless Chromium, starts the screencast (the bot's video track appears in the left pane), runs **Login** (screen S0 below) and opens the EspoCRM home page, then sends `browser_ready` (section 12).
 
 For local development the same bot runs on this machine: a small local script creates the Daily room with the Daily API key and starts the bot against it.
 5. Bot sends `status: listening` and speaks the greeting: "Hi, I'm Cedric. I'll show you how to add a contact in EspoCRM, doing it on the left and explaining each step. I'll use a sample person, Jane Doe from [sample company], unless you'd like someone else. Just tell me." Chips: "Go ahead", "Use my own details".
 6. The conversation runs (sections 5 to 8).
 7. Call ends when the visitor clicks End, closes the tab, says goodbye, or after 10 minutes total or 90 seconds of silence (agent asks "Are you still there?" at 45 s).
-8. Teardown: bot flushes traces and the session record, closes Playwright, ends the Browserbase session, deletes the Daily room.
+8. Teardown: bot stops the screencast, closes Chromium, flushes traces, leaves the room (Pipecat Cloud removes it).
 
 ---
 
@@ -299,7 +300,7 @@ The visitor can ask at any time: "What have you done?", "Did it save?", "What's 
 | Logged out / session expired | Login form appears | Re-runs Login, returns to the form; tells the visitor if typed values were lost and re-enters them |
 | Demo reset / record vanished | `verify_record` gets not-found | Says the shared demo may have been reset; offers to create it again |
 | Selector not found (UI changed) | Typed tool error | Falls back to `read_screen()` + model picks the control; logs the failure |
-| Browserbase session dies | CDP disconnect | Apologises, starts a new session, logs in, resumes from state |
+| Chromium crashes | Playwright disconnect | Apologises, relaunches Chromium, logs in, re-enters typed fields from state |
 | Daily connection drops | Daily event | Bot waits 30 s for rejoin, then ends the call cleanly |
 | STT mishears | Visitor corrects | Normal correction path |
 | Silence | No speech for 45 s | "Are you still there?"; ends at 90 s |
@@ -319,11 +320,11 @@ Sent over Daily as data messages (Pipecat's RTVI client protocol).
 | `transcript` | bot → page | speaker, text, final/partial | Transcript lines |
 | `step` | bot → page | step name, fields with statuses | Optional progress hint |
 | `chips` | bot → page | list of suggestion strings | Chips under the transcript |
-| `browser_ready` | bot → page | live-view URL | Loads the left pane |
+| `browser_ready` | bot → page | – | Replaces the "starting browser" placeholder; the left pane already shows the bot's video track |
 | `chip_click` / `text_input` | page → bot | text | Treated as a visitor turn |
 | `pause` / `resume` | page → bot | | Stops speech and actions / continues |
 
-The cursor and highlight box are drawn **inside the EspoCRM page** by a script the bot injects through Playwright, so they appear in the live view with no extra sync.
+The cursor and highlight box are drawn **inside the EspoCRM page** by a script the bot injects through Playwright, so they appear in the video with no extra sync.
 
 ---
 
@@ -333,7 +334,7 @@ The cursor and highlight box are drawn **inside the EspoCRM page** by a script t
 | --- | --- |
 | Langfuse (via OpenTelemetry) | One trace per call. Spans per turn: STT (transcript, timing), LLM (prompt, state summary, tool calls), each tool (intent, Playwright result, read-back, check pass/fail), TTS (text, time to first audio). Tags: outcome (saved / cancelled / failed), record ID. |
 | stdout JSON logs | Errors, reconnects, timeouts, session start/end |
-| Session record (storage) | Full transcript, ordered state-machine events, screenshots at navigate / review / after save |
+| Session record | For v1 the Langfuse trace is the session record (transcript, state events, tool results). Separate storage and screenshots are cut. |
 | Gemini request logs | LLM calls only; cross-check |
 
 Key latency numbers to track: speech end → first agent audio (target under 1.2 s), barge-in → TTS stopped (target under 300 ms), action → read-back confirmed.
@@ -358,5 +359,5 @@ Taken from the job posting's own evaluation steps.
 - Exact URL and buttons of the edit view (S5).
 - Account autocomplete: dropdown structure and how matches are listed.
 - Whether the REST API check works with the session cookie from inside the page.
-- Browserbase live view: lag when embedded from our domain, and whether it has a view-only option (otherwise we rely on `pointer-events: none` on the iframe).
+- Video pane: frame rate, resolution and CPU use of Chromium + screencast + video encoding on agent-3x.
 - Demo reset schedule, if any.
