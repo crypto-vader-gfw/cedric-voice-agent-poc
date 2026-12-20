@@ -487,7 +487,7 @@ Cut from the bottom up; everything above the line is the minimum credible demo.
 | --- | --- |
 | `OutputImageRawFrame` field names; screencast behaviour across navigation | M3 |
 | CPU headroom on agent-3x; cold start time of the Chromium image | M3 (local), M5 (deployed) |
-| Sample contact's company (must exist in the demo) | M1 |
+| Sample contact's company | Settled in M1: Stratabiz |
 | Exact first/last name input selectors; duplicate-warning dialog; edit-view URL | M1 |
 | Cookie-authenticated REST check of the saved record | M1 |
 | Gemini rate limits, ElevenLabs allowance, Daily free minutes under Pipecat Cloud, Langfuse limits | Before M5 |

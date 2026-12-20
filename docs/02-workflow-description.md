@@ -61,7 +61,7 @@ Page states:
 4. The bot launches headless Chromium, starts the screencast (the bot's video track appears in the left pane), runs **Login** (screen S0 below) and opens the EspoCRM home page, then sends `browser_ready` (section 12).
 
 For local development the same bot runs on this machine: a small local script creates the Daily room with the Daily API key and starts the bot against it.
-5. Bot sends `status: listening` and speaks the greeting: "Hi, I'm Cedric. I'll show you how to add a contact in EspoCRM, doing it on the left and explaining each step. I'll use a sample person, Jane Doe from [sample company], unless you'd like someone else. Just tell me." Chips: "Go ahead", "Use my own details".
+5. Bot sends `status: listening` and speaks the greeting: "Hi, I'm Cedric. I'll show you how to add a contact in EspoCRM, doing it on the left and explaining each step. I'll use a sample person, Jane Doe from Stratabiz, unless you'd like someone else. Just tell me." Chips: "Go ahead", "Use my own details".
 6. The conversation runs (sections 5 to 8).
 7. Call ends when the visitor clicks End, closes the tab, says goodbye, or after 10 minutes total or 90 seconds of silence (agent asks "Are you still there?" at 45 s).
 8. Teardown: bot stops the screencast, closes Chromium, flushes traces, leaves the room (Pipecat Cloud removes it).
@@ -224,7 +224,7 @@ Example, with what happens on screen and in state.
 | 10 | "Yes." | "Saving with the blue Save button." | Click Save → URL `#Contact/view/<id>` |
 | 11 | | "Saved. Jane Doe is now a contact, linked to Acme, with that email. You're looking at her record now." | `verify_record` all match → `saved`, step `done`. Chips: "Add another" |
 
-**Sample data by default, visitor's details on request.** The agent starts from a sample contact (first name, last name, an account that already exists in the demo, an email). If the visitor says "go ahead" or says nothing for about 4 seconds, it runs the sample. If the visitor gives their own details, before or during the run, those replace the sample values; any field already typed is retyped and read back. The example above shows the visitor supplying details; the sample path is the same with the sample values. The sample company is picked from the demo's Accounts list during the build.
+**Sample data by default, visitor's details on request.** The agent starts from a sample contact (first name, last name, an account that already exists in the demo, an email). If the visitor says "go ahead" or says nothing for about 4 seconds, it runs the sample. If the visitor gives their own details, before or during the run, those replace the sample values; any field already typed is retyped and read back. The example above shows the visitor supplying details; the sample path is the same with the sample values. The sample company is **Stratabiz**, one of the 12 accounts in the demo (unique name, easy to say).
 
 Pacing rules:
 
