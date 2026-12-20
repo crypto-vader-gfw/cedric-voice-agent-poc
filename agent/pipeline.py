@@ -11,6 +11,8 @@ from loguru import logger
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.flows import FlowManager
 from pipecat.frames.frames import EndFrame, InterruptionFrame, TTSSpeakFrame
+
+from agent.speech_tracker import SpeechTracker
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_context import LLMContext
@@ -71,7 +73,8 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
         user_params=LLMUserAggregatorParams(vad_analyzer=SileroVADAnalyzer(), user_idle_timeout=s.idle_prompt_seconds),
     )
     rtvi = RTVIProcessor()
-    pipeline = Pipeline([transport.input(), stt, agg.user(), InterruptWatcher(state), llm, guard, tts, transport.output(), agg.assistant()])
+    voice = SpeechTracker()
+    pipeline = Pipeline([transport.input(), stt, agg.user(), InterruptWatcher(state), llm, guard, tts, transport.output(), voice, agg.assistant()])
     worker = PipelineWorker(
         pipeline,
         params=PipelineParams(enable_metrics=True, enable_usage_metrics=True),
@@ -127,7 +130,10 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
         crm, cast = crm_holder["crm"], crm_holder["cast"]
         await cast.start()  # only once the pipeline is running
         async def speak(text: str) -> None:
+            # Returns once the line has actually been heard, so actions never outrun the voice.
+            before = voice.starts
             await worker.queue_frame(TTSSpeakFrame(text))
+            await voice.wait_until_quiet(before, text)
 
         tools = BrowserTools(crm, state, notify=notify, tracer=tracer, speak=speak)
         flow = CedricFlow(state, tools)

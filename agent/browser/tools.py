@@ -105,8 +105,8 @@ class BrowserTools:
             if self.crm.on_create_form() and not self.state.to_type():
                 return self._result(True, typed_now=[], all_typed=self.state.all_typed(), note="Nothing left to type.")
             if not self.crm.on_create_form():
-                await self.speak("Contacts live under Contacts in the left menu. I'm opening it and clicking Create Contact.")
-                await self.crm.open_create_form()
+                await self._say_while("Contacts live under Contacts in the left menu. I'm opening it and clicking Create Contact.",
+                                      self.crm.open_create_form())
                 for f in self.state.fields.values():  # a fresh form is empty
                     if f.status in (FieldStatus.TYPED, FieldStatus.MISMATCH):
                         f.status = FieldStatus.HEARD
@@ -115,14 +115,26 @@ class BrowserTools:
                     return self._result(True, stopped_because="the visitor spoke", typed_now=typed,
                                         still_to_type=self.state.to_type())
                 value = self.state.fields[field].value or ""
-                await self.speak(f"{FIELD_LABELS[field].capitalize()}: {spoken(field, value)}.")
-                res = await self._fill_one(field)
+                res = await self._say_while(f"{FIELD_LABELS[field].capitalize()}: {spoken(field, value)}.",
+                                            self._fill_one(field))
                 if not res.get("ok"):
                     res["typed_now"] = typed
                     return res
                 typed.append(field)
             return self._result(True, typed_now=typed, all_typed=self.state.all_typed())
         return await self._run("fill_form", {}, go)
+
+    async def _say_while(self, text: str, action):
+        """Say a line while doing the matching action; return when both are done.
+
+        The voice and the screen move together, and the next step can't start (or talk over
+        this line) until the line has been heard.
+        """
+        speech = asyncio.create_task(self.speak(text))
+        try:
+            return await action
+        finally:
+            await speech
 
     async def _fill_one(self, field: str) -> dict[str, Any]:
         f = self.state.fields[field]

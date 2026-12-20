@@ -95,6 +95,9 @@ class CallState:
         if not value:
             self.fields[name] = Field(status=FieldStatus.EMPTY, source=source, page_value=f.page_value)
             return self.fields[name]
+        if f.status == FieldStatus.TYPED and f.value == value and f.page_value == value:
+            f.source = source  # same value already on screen: nothing to retype
+            return f
         f.value = value
         f.source = source
         if f.status in (FieldStatus.TYPED, FieldStatus.MISMATCH, FieldStatus.HEARD, FieldStatus.EMPTY):

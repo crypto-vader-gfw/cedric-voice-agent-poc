@@ -52,3 +52,12 @@ def test_clearing_a_field():
     s.set_value("email", None)
     assert s.fields["email"].status == FieldStatus.EMPTY
     assert "email" not in s.to_type()
+
+
+def test_setting_same_value_on_screen_does_not_retype():
+    st = CallState.with_sample()
+    st.mark_typed("first_name", "Jane")
+    st.set_value("first_name", "Jane")
+    assert "first_name" not in st.to_type()
+    st.set_value("first_name", "Janet")
+    assert "first_name" in st.to_type()
