@@ -13,6 +13,37 @@ from agent.config import Settings
 
 _tracing_ready = False
 
+# The Pipecat Cloud base image runs a FastAPI server whose health checks (GET /readyz every few
+# seconds) and request handling are auto-instrumented into the same tracer provider. Only spans
+# from a call belong in Langfuse.
+_DROP_SCOPES = ("opentelemetry.instrumentation", "fastapi", "starlette", "uvicorn", "httpx", "aiohttp")
+_DROP_NAMES = ("GET ", "POST ", "HEAD ", "fastapi.", "http ")
+
+
+def keep_span(span) -> bool:
+    scope = getattr(getattr(span, "instrumentation_scope", None), "name", "") or ""
+    name = span.name or ""
+    return not (scope.startswith(_DROP_SCOPES) or name.startswith(_DROP_NAMES))
+
+
+class CallOnlyExporter:
+    """Wraps an exporter and forwards only call spans."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    def export(self, spans):
+        from opentelemetry.sdk.trace.export import SpanExportResult
+
+        kept = [s for s in spans if keep_span(s)]
+        return self.inner.export(kept) if kept else SpanExportResult.SUCCESS
+
+    def shutdown(self):
+        return self.inner.shutdown()
+
+    def force_flush(self, timeout_millis: int = 30000) -> bool:
+        return self.inner.force_flush(timeout_millis)
+
 
 def setup(settings: Settings) -> bool:
     global _tracing_ready
@@ -29,7 +60,7 @@ def setup(settings: Settings) -> bool:
         endpoint=f"{settings.langfuse_base_url.rstrip('/')}/api/public/otel/v1/traces",
         headers={"Authorization": f"Basic {auth}"},
     )
-    _tracing_ready = bool(setup_tracing(service_name="cedric-voice-agent", exporter=exporter))
+    _tracing_ready = bool(setup_tracing(service_name="cedric-voice-agent", exporter=CallOnlyExporter(exporter)))
     return _tracing_ready
 
 
