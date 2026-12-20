@@ -26,10 +26,11 @@ class Settings:
     langfuse_base_url: str = "https://cloud.langfuse.com"
     browser_channel: str = "chrome"
     browser_headless: bool = True
-    video_width: int = 1024
-    video_height: int = 640
+    video_width: int = 1280
+    video_height: int = 800
     video_fps: int = 10
-    video_jpeg_quality: int = 60
+    video_jpeg_quality: int = 82
+    video_bitrate: int = 2_500_000
     gemini_model: str = "gemini-3.5-flash-lite"
     call_max_seconds: int = 600
     idle_prompt_seconds: int = 45

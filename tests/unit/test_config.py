@@ -4,7 +4,7 @@ from agent.config import load_settings
 def test_defaults_when_env_empty():
     s = load_settings({})
     assert s.gemini_model == "gemini-3.5-flash-lite"
-    assert (s.video_width, s.video_height, s.video_fps) == (1024, 640, 10)
+    assert (s.video_width, s.video_height, s.video_fps) == (1280, 800, 10)
     assert s.browser_headless is True
     assert not s.tracing_enabled
     assert "GOOGLE_API_KEY" in s.missing()

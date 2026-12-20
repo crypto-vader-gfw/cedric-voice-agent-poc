@@ -53,6 +53,11 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
             audio_in_enabled=True, audio_out_enabled=True,
             video_out_enabled=True, video_out_is_live=False,
             video_out_width=s.video_width, video_out_height=s.video_height, video_out_framerate=s.video_fps,
+            video_out_bitrate=s.video_bitrate,
+            # One full-resolution layer (Daily names a single layer "low"): screen text blurs badly
+            # on downscaled simulcast layers. Verified against a real Daily room.
+            camera_out_send_settings={"maxQuality": "low", "encodings": {
+                "low": {"maxBitrate": s.video_bitrate, "maxFramerate": s.video_fps, "scaleResolutionDownBy": 1}}},
         ),
     )
     stt = DeepgramSTTService(api_key=s.deepgram_api_key)

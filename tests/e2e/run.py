@@ -69,10 +69,15 @@ async def main(name: str, url: str, headed: bool):
         await page.wait_for_selector("#bot-video.live", timeout=60_000)
         print(f"video live after {time.time() - started:.1f}s")
         deadline = time.time() + total
+        sound = {"tracks": 0, "playing": False}
         while time.time() < deadline:
             await asyncio.sleep(5)
+            if not sound["playing"]:
+                sound = await page.evaluate("""() => { const a = document.getElementById('bot-audio');
+                    return {tracks: a.srcObject ? a.srcObject.getAudioTracks().length : 0, playing: !!a.srcObject && !a.paused}; }""")
             if await page.locator("#ended:not([hidden])").count():
                 break
+        print("bot audio heard:", sound)
         lines = await page.locator("#transcript .line").all_inner_texts()
         await page.screenshot(path=str(Path(tempfile.gettempdir()) / f"cedric_e2e_{name}.png"))
         await browser.close()

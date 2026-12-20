@@ -11,6 +11,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const stage = document.querySelector<HTMLElement>(".stage")!;
 const controls = document.querySelector<HTMLElement>(".controls")!;
 const video = $<HTMLVideoElement>("bot-video");
+const audio = $<HTMLAudioElement>("bot-audio");
 const transcript = $("transcript");
 const chips = $("chips");
 const statusEl = $("status");
@@ -45,7 +46,7 @@ function setStatus(text: string) {
 function addLine(kind: "agent" | "user" | "note", text: string): HTMLElement {
   const el = document.createElement("div");
   el.className = `line ${kind}`;
-  el.textContent = kind === "user" ? `You: ${text}` : text;
+  el.textContent = text;
   transcript.append(el);
   transcript.scrollTop = transcript.scrollHeight;
   return el;
@@ -77,7 +78,7 @@ function agentSays(text: string, key?: string | number) {
 
 function userSays(text: string, final: boolean) {
   if (!partialUserLine) partialUserLine = addLine("user", text);
-  partialUserLine.textContent = `You: ${text}`;
+  partialUserLine.textContent = text;
   partialUserLine.classList.toggle("partial", !final);
   if (final) {
     partialUserLine = null;
@@ -112,6 +113,13 @@ function startTimer() {
     timerEl.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   }, 500);
 }
+
+// Cedric's voice. The start click counts as the user gesture that lets it autoplay.
+function attachAudio(track: MediaStreamTrack) {
+  audio.srcObject = new MediaStream([track]);
+  audio.play().catch(() => addLine("note", "Your browser blocked sound; click anywhere on the page to hear Cedric."));
+}
+document.addEventListener("click", () => { if (audio.srcObject && audio.paused) audio.play().catch(() => undefined); });
 
 function attachVideo(track: MediaStreamTrack) {
   video.srcObject = new MediaStream([track]);
@@ -158,6 +166,7 @@ async function start(withMic: boolean) {
       onTrackStarted: (track, participant) => {
         if (participant?.local) return;
         if (track.kind === "video") attachVideo(track);
+        else if (track.kind === "audio") attachAudio(track);
       },
       onBotReady: () => {
         setState("incall");
@@ -179,9 +188,7 @@ async function start(withMic: boolean) {
       },
       onServerMessage: handleServerMessage,
       onRemoteAudioLevel: (level) => {
-        const s = 1 + Math.min(level * 3, 0.35);
-        orb.style.transform = `scaleY(${s})`;
-        avatar.style.boxShadow = level > 0.02 ? `0 0 0 ${Math.round(level * 40)}px rgba(249,115,22,.25)` : "none";
+        showLevel(level);
       },
       onDisconnected: () => endCall("The call has ended."),
       onError: (e: any) => addLine("note", `Error: ${e?.data?.message ?? e?.message ?? "connection problem"}`),
@@ -206,6 +213,7 @@ function endCall(reason: string) {
   client = null;
   video.classList.remove("live");
   video.srcObject = null;
+  audio.srcObject = null;
   $("ended-reason").textContent = reason;
   setStatus("Ended");
   setChips([]);
@@ -220,7 +228,18 @@ $("again-btn").onclick = () => {
   transcript.replaceChildren();
   sentenceLine = new Map();
   timerEl.textContent = "0:00";
-  setState("precall");
+  // Waveform bars follow Cedric's speech level.
+const waveBars = [...orb.querySelectorAll<HTMLElement>("span")];
+const avatarBars = [...avatar.querySelectorAll<HTMLElement>("span")];
+const shape = [0.45, 0.7, 0.9, 1, 0.9, 0.7, 0.45];
+function showLevel(level: number) {
+  const l = Math.min(level * 4, 1);
+  waveBars.forEach((b, i) => (b.style.height = `${6 + Math.round(l * 30 * shape[i] * (0.75 + Math.random() * 0.5))}px`));
+  avatarBars.forEach((b, i) => (b.style.height = `${(i === 1 ? 20 : 12) + Math.round(l * 10)}px`));
+  avatar.style.boxShadow = l > 0.08 ? `0 0 0 ${Math.round(l * 6)}px rgba(15,118,110,.18)` : "none";
+}
+
+setState("precall");
   setStatus("Ready");
 };
 $("end-btn").onclick = () => {
@@ -231,6 +250,7 @@ $("mic-btn").onclick = () => {
   micOn = !micOn;
   client?.enableMic(micOn);
   $("mic-btn").classList.toggle("on", !micOn);
+  $("mic-btn").querySelector(".lbl")!.textContent = micOn ? "Mute" : "Unmute";
   if (!micOn) textForm.hidden = false;
 };
 $("kbd-btn").onclick = () => {
@@ -241,7 +261,7 @@ $("pause-btn").onclick = () => {
   paused = !paused;
   client?.sendClientMessage(paused ? "pause" : "resume", {});
   $("pause-btn").classList.toggle("on", paused);
-  $("pause-btn").textContent = paused ? "▶" : "❚❚";
+  $("pause-btn").querySelector(".lbl")!.textContent = paused ? "Resume" : "Pause";
   setStatus(paused ? "Paused" : "Listening");
 };
 $("fullscreen-btn").onclick = () => {
@@ -253,6 +273,17 @@ textForm.onsubmit = (e) => {
   sendText(textBox.value);
   textBox.value = "";
 };
+
+// Waveform bars follow Cedric's speech level.
+const waveBars = [...orb.querySelectorAll<HTMLElement>("span")];
+const avatarBars = [...avatar.querySelectorAll<HTMLElement>("span")];
+const shape = [0.45, 0.7, 0.9, 1, 0.9, 0.7, 0.45];
+function showLevel(level: number) {
+  const l = Math.min(level * 4, 1);
+  waveBars.forEach((b, i) => (b.style.height = `${6 + Math.round(l * 30 * shape[i] * (0.75 + Math.random() * 0.5))}px`));
+  avatarBars.forEach((b, i) => (b.style.height = `${(i === 1 ? 20 : 12) + Math.round(l * 10)}px`));
+  avatar.style.boxShadow = l > 0.08 ? `0 0 0 ${Math.round(l * 6)}px rgba(15,118,110,.18)` : "none";
+}
 
 setState("precall");
 
