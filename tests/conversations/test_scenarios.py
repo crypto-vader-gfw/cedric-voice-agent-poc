@@ -39,7 +39,7 @@ def _check(expect: dict, call: TextCall, record: dict | None):
     if "record" in expect:
         assert record, "no record read back" + dump
         ours = {"account": record["account"], "title": record["salutationName"],
-                "email_2": record["emailAddress2"], "phone_2": record["phoneNumber2"], **{n: record.get(e, "") for n, e in ESPO_TEXT_FIELDS.items()}}
+                "email_2": record["emailAddress2"], "phone_2": record["phoneNumber2"], "phone_type": record["phoneType"], "phone_2_type": record["phoneType2"], **{n: record.get(e, "") for n, e in ESPO_TEXT_FIELDS.items()}}
         for k, v in expect["record"].items():
             assert ours[k].casefold() == v.casefold(), f"record {k}={ours[k]!r}, expected {v!r}" + dump
     for fn in expect.get("calls_include", []):

@@ -15,7 +15,7 @@ from typing import Any
 from loguru import logger
 
 from agent.browser.espocrm import BrowserActionError, EspoCRM
-from agent.state import ESPO_TEXT_FIELDS, FIELD_LABELS, TITLE_OPTIONS, CallState, FieldStatus
+from agent.state import ESPO_TEXT_FIELDS, FIELD_LABELS, PHONE_TYPES, TITLE_OPTIONS, CallState, FieldStatus
 
 Notify = Callable[[str, dict[str, Any]], Awaitable[None]]
 Speak = Callable[[str], Awaitable[None]]
@@ -187,6 +187,16 @@ class BrowserTools:
             if self.state.fields[field].status == FieldStatus.TYPED:
                 return {"ok": True}
             return self._result(False, field=field, page_shows=shown, note="The page shows something different.")
+        if field in ("phone_type", "phone_2_type"):
+            row = 0 if field == "phone_type" else 1
+            if f.value not in PHONE_TYPES:
+                return self._result(False, field=field, note=f"EspoCRM phone types are {', '.join(PHONE_TYPES)}. Ask which one.")
+            if not self.state.fields["phone" if row == 0 else "phone_2"].value:
+                return self._result(False, field=field, note="Add that phone number first.")
+            self.state.mark_typed(field, await self.crm.set_phone_type(row, f.value))
+            if self.state.fields[field].status == FieldStatus.TYPED:
+                return {"ok": True}
+            return self._result(False, field=field, note="The phone type didn't take.")
         if field == "title":
             if f.value not in TITLE_OPTIONS:
                 return self._result(False, field=field, note=f"EspoCRM only offers {', '.join(TITLE_OPTIONS)}. Ask which one.")
@@ -293,6 +303,7 @@ class BrowserTools:
             return self._result(False, error="Saved, but the record could not be read back", record_id=record_id)
         ours = {"account": rec["account"], "title": rec["salutationName"],
                 "email_2": rec["emailAddress2"], "phone_2": rec["phoneNumber2"],
+                "phone_type": rec["phoneType"], "phone_2_type": rec["phoneType2"],
                 **{ours_name: rec.get(espo, "") for ours_name, espo in ESPO_TEXT_FIELDS.items()}}
         mismatches = self.state.mark_saved(record_id, ours)
         facts: dict[str, Any] = {"record_id": record_id, "record": {k: v for k, v in ours.items() if v}}

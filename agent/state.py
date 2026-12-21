@@ -12,7 +12,7 @@ from enum import Enum
 from typing import Any, Literal
 
 # Our field names, in the order they are filled on screen.
-FIELD_ORDER = ("title", "first_name", "last_name", "account", "email", "email_2", "phone", "phone_2", "street", "city", "state",
+FIELD_ORDER = ("title", "first_name", "last_name", "account", "email", "email_2", "phone", "phone_type", "phone_2", "phone_2_type", "street", "city", "state",
                "postal_code", "country", "birthday", "description")
 FIELD_LABELS = {
     "title": "title",
@@ -22,7 +22,9 @@ FIELD_LABELS = {
     "email": "email",
     "email_2": "second email",
     "phone": "phone",
+    "phone_type": "phone type",
     "phone_2": "second phone",
+    "phone_2_type": "second phone type",
     "street": "street",
     "city": "city",
     "state": "state",
@@ -48,6 +50,7 @@ ESPO_TEXT_FIELDS = {
 REQUIRED = ("first_name", "last_name")
 
 TITLE_OPTIONS = ("Mr.", "Ms.", "Mrs.", "Dr.")
+PHONE_TYPES = ("Mobile", "Office", "Home", "Fax", "Other")  # EspoCRM default is Mobile
 
 SAMPLE_CONTACT = {
     "title": "Ms.",

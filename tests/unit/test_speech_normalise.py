@@ -44,3 +44,12 @@ def test_titles(spoken, expected):
 
 def test_unknown_title_needs_confirmation():
     assert normalise("title", "Professor")[1] is True
+
+
+
+def test_phone_types():
+    from agent.speech_normalise import normalise
+    assert normalise("phone_type", "work") == ("Office", False)
+    assert normalise("phone_type", "cell phone") == ("Mobile", False)
+    assert normalise("phone_2_type", "Home") == ("Home", False)
+    assert normalise("phone_type", "pager")[1] is True

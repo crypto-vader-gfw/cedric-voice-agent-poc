@@ -27,6 +27,8 @@ async def test_second_email_and_phone_saved(espo, last_name):
     state.set_value("last_name", last_name)
     state.set_value("email_2", "jane@janedoe.dev")
     state.set_value("phone_2", "+14155550199")
+    state.set_value("phone_type", "Office")
+    state.set_value("phone_2_type", "Home")
     tools = BrowserTools(espo, state)
     res = await tools.fill_form()
     assert res["ok"] and res.get("all_typed"), res
@@ -35,3 +37,4 @@ async def test_second_email_and_phone_saved(espo, last_name):
     assert res.get("verified") is True, res
     assert res["record"]["email_2"] == "jane@janedoe.dev"
     assert res["record"]["phone_2"].replace(" ", "") == "+14155550199"
+    assert res["record"]["phone_type"] == "Office" and res["record"]["phone_2_type"] == "Home"

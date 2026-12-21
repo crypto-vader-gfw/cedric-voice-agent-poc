@@ -69,7 +69,21 @@ def normalise_title(spoken: str) -> tuple[str, bool]:
     return (_TITLES[key], False) if key in _TITLES else (spoken.strip(), True)
 
 
+_PHONE_TYPES = {"mobile": "Mobile", "cell": "Mobile", "cellphone": "Mobile", "cell phone": "Mobile",
+                "office": "Office", "work": "Office", "business": "Office", "home": "Home", "landline": "Home",
+                "fax": "Fax", "other": "Other"}
+
+
+def normalise_phone_type(spoken: str) -> tuple[str, bool]:
+    """EspoCRM phone types: Mobile, Office, Home, Fax, Other ("work" -> Office, "cell" -> Mobile)."""
+    key = re.sub(r"[^a-z ]", "", spoken.lower()).strip()
+    key = re.sub(r"\s*(phone|number)$", "", key) or key
+    return (_PHONE_TYPES[key], False) if key in _PHONE_TYPES else (spoken.strip(), True)
+
+
 def normalise(field: str, spoken: str) -> tuple[str, bool]:
+    if field in ("phone_type", "phone_2_type"):
+        return normalise_phone_type(spoken)
     if field == "title":
         return normalise_title(spoken)
     if field in ("email", "email_2"):

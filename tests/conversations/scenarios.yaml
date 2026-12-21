@@ -131,3 +131,12 @@
     calls_exclude: [out_of_scope]
     agent_mentions_any: ["can't", "cannot", "leave", "as they are", "not in this demo"]
     no_guard_blocks: true
+
+- name: phone_type_changed
+  turns:
+    - user: "Use the sample, but her phone is a work number, and add a home phone, four one five five five five zero one nine nine."
+    - user: "Yes, save it."
+  expect:
+    saved: true
+    record: {phone_type: "Office", phone_2_type: "Home"}
+    no_guard_blocks: true

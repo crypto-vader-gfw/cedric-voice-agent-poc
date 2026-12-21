@@ -225,6 +225,18 @@ class EspoCRM:
         await self.point_at(".cell[data-name=teams]", "Teams: which teams can see it")
         await self.page.wait_for_timeout(2500)
 
+    async def set_phone_type(self, index: int, value: str) -> str:
+        """Pick Mobile / Office / Home / Fax / Other for phone row `index`; return what it shows."""
+        cell = f".cell[data-name=phoneNumber] .selectize-control >> nth={index}"
+        await self.point_at(cell, f"Phone type: {value}")
+        control = self.page.locator(".cell[data-name=phoneNumber] .selectize-control").nth(index)
+        await control.locator(".selectize-input").click()
+        option = control.locator(f".selectize-dropdown .option[data-value='{value}']")
+        await option.wait_for(timeout=self.timeout_ms)
+        await option.click()
+        await self.page.wait_for_timeout(150)
+        return await self.page.locator(".cell[data-name=phoneNumber] select[data-property-type=type]").nth(index).evaluate("e => e.value")
+
     async def set_salutation(self, value: str) -> str:
         """Pick a title (Mr., Ms., Mrs., Dr.) from the salutation dropdown; return what it shows."""
         cell = ".cell[data-name=name] .selectize-control"
@@ -376,6 +388,9 @@ class EspoCRM:
             "phoneNumber": body.get("phoneNumber") or "",
             "phoneNumber2": next((p.get("phoneNumber", "") for p in body.get("phoneNumberData") or []
                                   if not p.get("primary")), ""),
+            "phoneType": next((p.get("type", "") for p in body.get("phoneNumberData") or [] if p.get("primary")), ""),
+            "phoneType2": next((p.get("type", "") for p in body.get("phoneNumberData") or []
+                                if not p.get("primary")), ""),
             "addressStreet": body.get("addressStreet") or "",
             "addressCity": body.get("addressCity") or "",
             "addressState": body.get("addressState") or "",
