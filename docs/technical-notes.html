@@ -4,36 +4,95 @@
 <meta charset="utf-8">
 <title>Cedric voice agent: technical notes</title>
 <style>
-  @page { size: A4; margin: 18mm 17mm 18mm 17mm; }
-  body { font-family: "Segoe UI", Inter, Arial, sans-serif; color: #1f2933; font-size: 10.3pt; line-height: 1.45; }
-  h1 { color: #0f766e; font-size: 21pt; margin: 0 0 2pt; }
-  .sub { color: #52606d; margin: 0 0 12pt; }
-  h2 { color: #0f766e; font-size: 13pt; border-bottom: 1.5pt solid #99e2d0; padding-bottom: 2pt; margin: 16pt 0 6pt; page-break-after: avoid; }
-  h3 { font-size: 10.8pt; margin: 10pt 0 3pt; page-break-after: avoid; }
-  p, li { margin: 0 0 4pt; }
-  ul, ol { padding-left: 16pt; margin: 0 0 6pt; }
-  code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 9pt; background: #eef6f4; padding: 0 2pt; border-radius: 2pt; }
-  table { border-collapse: collapse; width: 100%; margin: 4pt 0 8pt; font-size: 9.5pt; page-break-inside: avoid; }
-  th, td { border: 0.6pt solid #cbd5d1; padding: 3pt 5pt; text-align: left; vertical-align: top; }
-  th { background: #e6f4f1; }
-  .box { background: #f4f1ea; border-left: 3pt solid #0f766e; padding: 6pt 9pt; margin: 6pt 0 8pt; page-break-inside: avoid; }
-  .flow { font-family: Consolas, monospace; font-size: 8.8pt; background: #f7faf9; border: 0.6pt solid #cbd5d1; padding: 7pt; white-space: pre; line-height: 1.35; page-break-inside: avoid; }
-  .links a { color: #0f766e; }
-  .foot { color: #7b8794; font-size: 8.5pt; margin-top: 14pt; }
+  @page { size: A4; margin: 16mm 16mm 18mm 16mm; }
+  @page :first { margin-top: 0; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Inter, "Helvetica Neue", Arial, sans-serif; color: #1f2933; font-size: 10pt;
+         line-height: 1.5; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .hero { margin: 0 -16mm 0; padding: 20mm 16mm 9mm; color: #fff;
+          background: linear-gradient(135deg, #0b4f4a 0%, #0f766e 55%, #19a38f 100%); position: relative; overflow: hidden; }
+  .hero::after { content: ""; position: absolute; right: -40mm; top: -30mm; width: 120mm; height: 120mm; border-radius: 50%;
+                 background: radial-gradient(circle, rgba(255,255,255,.16), rgba(255,255,255,0) 65%); }
+  .eyebrow { font-size: 8.5pt; letter-spacing: .14em; text-transform: uppercase; opacity: .85; margin: 0 0 4pt; }
+  .hero h1 { color: #fff; font-size: 26pt; line-height: 1.1; margin: 0 0 5pt; font-weight: 700; letter-spacing: -.01em; }
+  .hero .lede { font-size: 11pt; max-width: 150mm; opacity: .95; margin: 0 0 10pt; }
+  .hero .meta { font-size: 8.8pt; opacity: .85; }
+  .links { display: flex; gap: 6pt; flex-wrap: wrap; margin: 0 0 10pt; }
+  .links a { color: #0b4f4a; background: #e8fbf6; border-radius: 99px; padding: 2.5pt 9pt; font-size: 8.8pt; text-decoration: none; font-weight: 600; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7pt; margin: 9pt 0 4pt; }
+  .stat { background: #fff; border: 0.8pt solid #d6e7e3; border-radius: 8pt; padding: 7pt 9pt; box-shadow: 0 1pt 3pt rgba(15,118,110,.08); }
+  .stat b { display: block; color: #0f766e; font-size: 14pt; line-height: 1.15; }
+  .stat span { color: #52606d; font-size: 8.3pt; }
+  h2 { color: #0b4f4a; font-size: 14.5pt; margin: 18pt 0 7pt; page-break-after: avoid; display: flex; align-items: center; gap: 8pt; }
+  h2 .n { display: inline-flex; align-items: center; justify-content: center; width: 19pt; height: 19pt; border-radius: 6pt;
+          background: #0f766e; color: #fff; font-size: 10pt; flex: none; }
+  h2::after { content: ""; flex: 1; height: 1pt; background: linear-gradient(90deg, #99e2d0, rgba(153,226,208,0)); margin-left: 4pt; }
+  h3 { font-size: 11pt; color: #0f5f58; margin: 12pt 0 4pt; page-break-after: avoid; }
+  p, li { margin: 0 0 4.5pt; }
+  ul, ol { padding-left: 15pt; margin: 0 0 6pt; }
+  li::marker { color: #0f766e; }
+  b { color: #102a27; }
+  a { color: #0f766e; }
+  code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 8.6pt; background: #eef6f4; color: #0b4f4a; padding: .5pt 3pt; border-radius: 3pt; }
+  table { border-collapse: separate; border-spacing: 0; width: 100%; margin: 5pt 0 9pt; font-size: 9.2pt; page-break-inside: avoid;
+          border: 0.8pt solid #d6e7e3; border-radius: 7pt; overflow: hidden; }
+  th, td { padding: 4.5pt 7pt; text-align: left; vertical-align: top; border-bottom: 0.6pt solid #e3ece9; }
+  tr:last-child td { border-bottom: 0; }
+  th { background: #0f766e; color: #fff; font-weight: 600; font-size: 8.8pt; letter-spacing: .02em; }
+  tr:nth-child(even) td { background: #f6faf9; }
+  td:first-child { font-weight: 600; color: #102a27; }
+  .box { background: #f4f1ea; border-left: 3pt solid #0f766e; border-radius: 0 6pt 6pt 0; padding: 7pt 10pt; margin: 6pt 0 8pt; page-break-inside: avoid; }
+  .fig { margin: 6pt 0 2pt; padding: 8pt; background: #fbfdfc; border: 0.8pt solid #e1ece9; border-radius: 9pt; page-break-inside: avoid; }
+  .cap { color: #52606d; font-size: 8.5pt; text-align: center; margin: 3pt 0 9pt; font-style: italic; }
+  .pb { page-break-before: always; }
+  .keep { page-break-inside: avoid; }
+  .foot { color: #7b8794; font-size: 8.3pt; margin-top: 16pt; padding-top: 6pt; border-top: 0.6pt solid #e3ece9; }
 </style>
 </head>
 <body>
 
-<h1>Cedric voice agent: technical notes</h1>
-<p class="sub">A voice agent that adds a Contact in the public EspoCRM demo by operating a real browser, explaining each step as it goes. December 2026 · Wayne C</p>
+<style>
+  .d text { font-family: "Segoe UI", Arial, sans-serif; fill: #1f2933; }
+  .d .t { font-size: 10.5px; font-weight: 600; }
+  .d .s { font-size: 8.6px; fill: #52606d; }
+  .d .l { font-size: 8.4px; fill: #0f5f58; paint-order: stroke; stroke: #fbfdfc; stroke-width: 3px; stroke-linejoin: round; }
+  .d .box { fill: #ffffff; stroke: #0f766e; stroke-width: 1.1; }
+  .d .ext { fill: #f4f1ea; stroke: #8a7f6a; stroke-width: 1; }
+  .d .grp { fill: #eef8f6; stroke: #0f766e; stroke-width: 1; stroke-dasharray: 4 3; }
+  .d .a { stroke: #0f766e; stroke-width: 1.2; fill: none; marker-end: url(#ah); }
+  .d .ab { stroke: #0f766e; stroke-width: 1.2; fill: none; marker-end: url(#ah); marker-start: url(#as); }
+  .d .r { stroke: #8a7f6a; stroke-width: 1.1; fill: none; stroke-dasharray: 4 3; marker-end: url(#ahg); }
+  .d .life { stroke: #9aa5b1; stroke-width: 1; stroke-dasharray: 3 3; }
+  .d .note { fill: #fff6df; stroke: #d9a441; stroke-width: 0.9; }
+  .d .num { fill: #0f766e; }
+  .d .numt { font-size: 8px; fill: #fff; font-weight: 700; }
+</style>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <marker id="ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#0f766e"/></marker>
+    <marker id="as" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto"><path d="M8,0 L0,4 L8,8 z" fill="#0f766e"/></marker>
+    <marker id="ahg" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#8a7f6a"/></marker>
+  </defs>
+</svg>
 
-<div class="box links">
-  <b>Live demo:</b> <a href="https://cedric-voice-agent.vercel.app">cedric-voice-agent.vercel.app</a><br>
-  <b>Source:</b> <a href="https://github.com/crypto-vader-gfw/cedric-voice-agent-poc">github.com/crypto-vader-gfw/cedric-voice-agent-poc</a><br>
-  <b>Target app:</b> EspoCRM public demo, <a href="https://demo.us.espocrm.com">demo.us.espocrm.com</a> (shared with other visitors)
+<header class="hero">
+  <p class="eyebrow">Technical notes · Voice AI &amp; browser automation</p>
+  <h1>Cedric: a voice agent that<br>operates a real CRM</h1>
+  <p class="lede">Talk to Cedric and watch him add a Contact in the public EspoCRM demo: he clicks and types in a real browser, explains each step, takes corrections mid-sentence, and only says "saved" after checking the record.</p>
+  <div class="links">
+    <a href="https://cedric-voice-agent.vercel.app">Live demo · cedric-voice-agent.vercel.app</a>
+    <a href="https://github.com/crypto-vader-gfw/cedric-voice-agent-poc">Source · GitHub</a>
+    <a href="https://demo.us.espocrm.com">Target app · EspoCRM demo</a>
+  </div>
+  <p class="meta">December 2026 · Wayne C</p>
+</header>
+<div class="stats">
+  <div class="stat"><b>~1 s</b><span>LLM first token (Gemini 3.5 Flash, thinking off)</span></div>
+  <div class="stat"><b>17 fields</b><span>filled by voice, incl. extra email/phone and types</span></div>
+  <div class="stat"><b>By record ID</b><span>every save read back and checked before "saved"</span></div>
+  <div class="stat"><b>4 test layers</b><span>unit → real browser → conversations → live voice calls</span></div>
 </div>
-
-<h2>1. What it does</h2>
+<h2><span class="n">1</span>What it does</h2>
 <p>The visitor opens the page and starts a call. Cedric greets them and offers a sample person (Jane Doe from Stratabiz) or their own details. He then opens Contacts, clicks Create Contact and fills the form one field at a time, saying each value as he types it. The visitor watches this as live video of the browser.</p>
 <p>The visitor can interrupt at any point ("wait, make it Janet"), ask questions about the form, cancel, or have Cedric save. Cedric says "saved" only after he has read the new record back from EspoCRM by its ID and checked every field.</p>
 <p>Supported fields:</p>
@@ -46,7 +105,7 @@
 </ul>
 <p>Assigned User and Teams are pointed out and explained, but left as they are.</p>
 
-<h2>2. Stack</h2>
+<h2><span class="n">2</span>Stack</h2>
 <table>
   <tr><th style="width:24%">Layer</th><th>Choice</th><th style="width:36%">Why</th></tr>
   <tr><td>Voice pipeline</td><td>Pipecat 1.19 (Python 3.12) with Pipecat Flows for the conversation states</td><td>Streaming frames, interruption handling and function calling in one framework.</td></tr>
@@ -61,19 +120,95 @@
   <tr><td>Observability</td><td>OpenTelemetry → Langfuse (one trace per call: STT, LLM, TTS and tool spans)</td><td>Each call can be replayed turn by turn when something goes wrong.</td></tr>
 </table>
 
-<h3>Request path</h3>
-<div class="flow">Visitor's browser (Vercel page)
-  |  1. POST /api/start --> Vercel function --> Pipecat Cloud /start
-  |                                             (creates a Daily room, starts the bot)
-  v  2. visitor and bot join the same Daily WebRTC room
-Bot (Pipecat Cloud container)
-  audio in : visitor mic --> Deepgram STT --> echo filter --> Gemini + Flows
-  audio out: bot audio  <-- ElevenLabs TTS <-- claim guard <-- Gemini + Flows
-  tools    : Gemini + Flows --tool calls--> Playwright --> headless Chromium
-  video out: bot video  <-- CDP screencast <-- headless Chromium
-  browser  : headless Chromium --clicks, typing, REST read-back--> EspoCRM demo</div>
+<h3 class="pb">System map</h3>
+<div class="fig"><svg class="d" viewBox="0 0 640 410" width="100%"><rect class="box" x="10" y="150" width="140" height="96" rx="6"/>
+<text class="t" x="80.0" y="177.5" text-anchor="middle">Visitor's browser</text>
+<text class="s" x="80.0" y="189.5" text-anchor="middle">Vercel page (Vite + TS)</text>
+<text class="s" x="80.0" y="201.5" text-anchor="middle">mic and speaker</text>
+<text class="s" x="80.0" y="213.5" text-anchor="middle">live video of the CRM</text>
+<text class="s" x="80.0" y="225.5" text-anchor="middle">chat and typed text</text><rect class="box" x="195" y="14" width="150" height="62" rx="6"/>
+<text class="t" x="270.0" y="30.5" text-anchor="middle">Vercel</text>
+<text class="s" x="270.0" y="42.5" text-anchor="middle">static page</text>
+<text class="s" x="270.0" y="54.5" text-anchor="middle">/api/start: holds the</text>
+<text class="s" x="270.0" y="66.5" text-anchor="middle">Pipecat API key</text><rect class="box" x="195" y="160" width="150" height="62" rx="6"/>
+<text class="t" x="270.0" y="182.5" text-anchor="middle">Daily WebRTC room</text>
+<text class="s" x="270.0" y="194.5" text-anchor="middle">visitor audio in</text>
+<text class="s" x="270.0" y="206.5" text-anchor="middle">bot audio + video out</text><rect class="ext" x="195" y="268" width="150" height="44" rx="6"/>
+<text class="t" x="270.0" y="287.5" text-anchor="middle">Langfuse</text>
+<text class="s" x="270.0" y="299.5" text-anchor="middle">one OpenTelemetry trace per call</text><rect class="ext" x="195" y="350" width="150" height="48" rx="6"/>
+<text class="t" x="270.0" y="371.5" text-anchor="middle">EspoCRM public demo</text>
+<text class="s" x="270.0" y="383.5" text-anchor="middle">demo.us.espocrm.com</text><rect class="grp" x="400" y="8" width="232" height="398" rx="8"/><text class="t" x="516" y="24" text-anchor="middle">Bot container on Pipecat Cloud</text><text class="s" x="516" y="36" text-anchor="middle">agent-3x · us-west · scale to zero · max 3</text><rect class="box" x="414" y="46" width="160" height="30" rx="6"/>
+<text class="t" x="494.0" y="58.5" text-anchor="middle">Deepgram STT</text>
+<text class="s" x="494.0" y="70.5" text-anchor="middle">streaming speech to text</text><rect class="box" x="414" y="84" width="160" height="30" rx="6"/>
+<text class="t" x="494.0" y="96.5" text-anchor="middle">Echo filter</text>
+<text class="s" x="494.0" y="108.5" text-anchor="middle">drops Cedric's own voice</text><rect class="box" x="414" y="122" width="160" height="30" rx="6"/>
+<text class="t" x="494.0" y="134.5" text-anchor="middle">Gemini 3.5 Flash + Flows</text>
+<text class="s" x="494.0" y="146.5" text-anchor="middle">call states and tool calls</text><rect class="box" x="414" y="160" width="160" height="30" rx="6"/>
+<text class="t" x="494.0" y="172.5" text-anchor="middle">Claim guard</text>
+<text class="s" x="494.0" y="184.5" text-anchor="middle">no "saved" before read-back</text><rect class="box" x="414" y="198" width="160" height="30" rx="6"/>
+<text class="t" x="494.0" y="210.5" text-anchor="middle">ElevenLabs TTS</text>
+<text class="s" x="494.0" y="222.5" text-anchor="middle">eleven_flash_v2_5</text><path class="a" d="M494.0,76 L494.0,84"/><path class="a" d="M494.0,114 L494.0,122"/><path class="a" d="M494.0,152 L494.0,160"/><path class="a" d="M494.0,190 L494.0,198"/><rect class="box" x="414" y="252" width="160" height="30" rx="6"/>
+<text class="t" x="494.0" y="264.5" text-anchor="middle">Browser tools (Python)</text>
+<text class="s" x="494.0" y="276.5" text-anchor="middle">fill, read, save, cancel</text><rect class="box" x="414" y="300" width="160" height="40" rx="6"/>
+<text class="t" x="494.0" y="311.5" text-anchor="middle">Headless Chromium</text>
+<text class="s" x="494.0" y="323.5" text-anchor="middle">driven by Playwright</text>
+<text class="s" x="494.0" y="335.5" text-anchor="middle">+ on-page cursor and captions</text><rect class="box" x="414" y="358" width="160" height="34" rx="6"/>
+<text class="t" x="494.0" y="372.5" text-anchor="middle">CDP screencast</text>
+<text class="s" x="494.0" y="384.5" text-anchor="middle">JPEG frames, up to 10 fps</text><path class="a" d="M574,137 L604,137 L604,267 L576,267"/><text class="l" x="616" y="202" text-anchor="middle" transform="rotate(90 616 202)">tool calls / results</text><path class="a" d="M494.0,282 L494.0,298"/><path class="a" d="M494.0,340 L494.0,356"/><path class="a" d="M80,150 L80,45 L193,45"/><text class="l" x="86" y="98" text-anchor="start">1. load page,</text><text class="l" x="86" y="108" text-anchor="start">POST /api/start</text><path class="a" d="M345,45 L398,45"/><text class="l" x="372" y="40" text-anchor="middle">/start</text><path class="ab" d="M150,191 L193,191"/><text class="l" x="172" y="184" text-anchor="middle">WebRTC</text><path class="a" d="M345,172 L412,61"/><text class="l" x="366" y="112" text-anchor="end">visitor</text><text class="l" x="366" y="121" text-anchor="end">audio</text><path class="a" d="M412,213 L347,200"/><text class="l" x="380" y="222" text-anchor="middle">bot audio</text><path class="a" d="M412,375 L347,214"/><text class="l" x="372" y="262" text-anchor="start">bot</text><text class="l" x="372" y="271" text-anchor="start">video</text><path class="a" d="M412,320 L347,370"/><text class="l" x="270" y="340" text-anchor="middle">clicks, typing, REST read-back</text><path class="r" d="M400,290 L347,290"/><text class="l" x="374" y="285" text-anchor="middle">traces</text></svg></div>
+<p class="cap">Teal boxes are this project's code and services; beige ones are external systems. Deepgram, Gemini and ElevenLabs are cloud APIs called from inside the bot container.</p>
+<h3>Call start-up</h3>
+<div class="fig"><svg class="d" viewBox="0 0 640 456" width="100%"><rect class="box" x="2" y="6" width="92" height="28" rx="6"/>
+<text class="t" x="48.0" y="23.5" text-anchor="middle">Visitor page</text><line class="life" x1="48" y1="34" x2="48" y2="452"/><rect class="box" x="102" y="6" width="92" height="28" rx="6"/>
+<text class="t" x="148.0" y="23.5" text-anchor="middle">Vercel /api/start</text><line class="life" x1="148" y1="34" x2="148" y2="452"/><rect class="box" x="204" y="6" width="92" height="28" rx="6"/>
+<text class="t" x="250.0" y="23.5" text-anchor="middle">Pipecat Cloud</text><line class="life" x1="250" y1="34" x2="250" y2="452"/><rect class="box" x="304" y="6" width="92" height="28" rx="6"/>
+<text class="t" x="350.0" y="23.5" text-anchor="middle">Daily room</text><line class="life" x1="350" y1="34" x2="350" y2="452"/><rect class="box" x="406" y="6" width="92" height="28" rx="6"/>
+<text class="t" x="452.0" y="23.5" text-anchor="middle">Bot container</text><line class="life" x1="452" y1="34" x2="452" y2="452"/><rect class="ext" x="526" y="6" width="92" height="28" rx="6"/>
+<text class="t" x="572.0" y="23.5" text-anchor="middle">EspoCRM demo</text><line class="life" x1="572" y1="34" x2="572" y2="452"/><path class="a" d="M48,60 L146,60"/>
+<text class="l" x="98.0" y="52" text-anchor="middle">POST /api/start</text>
+<circle class="num" cx="57" cy="60" r="6.5"/>
+<text class="numt" x="57" y="62.8" text-anchor="middle">1</text><path class="a" d="M148,88 L248,88"/>
+<text class="l" x="199.0" y="80" text-anchor="middle">POST /start</text>
+<circle class="num" cx="157" cy="88" r="6.5"/>
+<text class="numt" x="157" y="90.8" text-anchor="middle">2</text><path class="a" d="M250,116 L348,116"/>
+<text class="l" x="300.0" y="108" text-anchor="middle">create room (12 min)</text>
+<circle class="num" cx="259" cy="116" r="6.5"/>
+<text class="numt" x="259" y="118.8" text-anchor="middle">3</text><path class="r" d="M250,144 L50,144"/>
+<text class="l" x="149.0" y="136" text-anchor="middle">room URL + token (via Vercel)</text>
+<circle class="num" cx="241" cy="144" r="6.5"/>
+<text class="numt" x="241" y="146.8" text-anchor="middle">4</text><path class="a" d="M48,172 L348,172"/>
+<text class="l" x="199.0" y="164" text-anchor="middle">visitor joins the room</text>
+<circle class="num" cx="57" cy="172" r="6.5"/>
+<text class="numt" x="57" y="174.8" text-anchor="middle">5</text><path class="a" d="M250,204 L450,204"/>
+<text class="l" x="351.0" y="196" text-anchor="middle">start a bot instance</text>
+<circle class="num" cx="259" cy="204" r="6.5"/>
+<text class="numt" x="259" y="206.8" text-anchor="middle">6</text><rect class="note" x="466" y="212" width="166" height="26" rx="4"/><text class="s" x="549" y="223" text-anchor="middle">cold start 20–55 s · warm 3–5 s</text><text class="s" x="549" y="234" text-anchor="middle">page shows a progress bar meanwhile</text><path class="a" d="M452,262 L570,262"/>
+<text class="l" x="512.0" y="254" text-anchor="middle">launch Chromium, log in</text>
+<circle class="num" cx="461" cy="262" r="6.5"/>
+<text class="numt" x="461" y="264.8" text-anchor="middle">7</text><path class="a" d="M452,290 L352,290"/>
+<text class="l" x="401.0" y="282" text-anchor="middle">bot joins the room</text>
+<circle class="num" cx="443" cy="290" r="6.5"/>
+<text class="numt" x="443" y="292.8" text-anchor="middle">8</text><path class="a" d="M452,318 L50,318"/>
+<text class="l" x="250.0" y="310" text-anchor="middle">bot-ready (RTVI message)</text>
+<circle class="num" cx="443" cy="318" r="6.5"/>
+<text class="numt" x="443" y="320.8" text-anchor="middle">9</text><path class="a" d="M452,346 L50,346"/>
+<text class="l" x="250.0" y="338" text-anchor="middle">video track: the CRM screencast</text>
+<circle class="num" cx="443" cy="346" r="6.5"/>
+<text class="numt" x="443" y="348.8" text-anchor="middle">10</text><path class="a" d="M452,374 L50,374"/>
+<text class="l" x="250.0" y="366" text-anchor="middle">greeting audio (mic ignored until it ends)</text>
+<circle class="num" cx="443" cy="374" r="6.5"/>
+<text class="numt" x="443" y="376.8" text-anchor="middle">11</text><path class="ab" d="M50,410 L450,410"/><text class="l" x="250" y="405" text-anchor="middle">conversation: visitor speech in · voice, video and browser actions out</text><circle class="num" cx="59" cy="410" r="6.5"/><text class="numt" x="59" y="412.8" text-anchor="middle">12</text><rect class="note" x="60" y="424" width="380" height="24" rx="4"/><text class="s" x="250" y="434" text-anchor="middle">Steps 9–11 travel through the Daily room. The page waits up to 150 s for step 9;</text><text class="s" x="250" y="444" text-anchor="middle">the client library's 30 s default made cold first starts fail.</text></svg></div>
 
-<h2>3. How the agent sees and operates the interface</h2>
+<table>
+  <tr><th style="width:18%">Steps</th><th>What the visitor sees</th></tr>
+  <tr><td>1–4</td><td>Start pressed; the page asks for a session.</td></tr>
+  <tr><td>5–8</td><td>"Connected. Starting the session, this may take a while…" A progress bar climbs about 0.85% a second, with a short note that the demo runs on low-cost, on-demand servers.</td></tr>
+  <tr><td>9</td><td>"Session started. Opening Cedric's browser…"</td></tr>
+  <tr><td>10</td><td>The bar jumps to 100%, and live video of the CRM replaces the placeholder.</td></tr>
+  <tr><td>11–12</td><td>Cedric greets the visitor; the status changes to Listening. Nothing else is started until the visitor asks.</td></tr>
+</table>
+
+
+<h2><span class="n">3</span>How the agent sees and operates the interface</h2>
 <p>The LLM never touches the page directly and never sees pixels. It calls a small set of tools: <code>set_field</code>, <code>fill_form</code>, <code>read_form</code>, <code>save_contact</code>, <code>cancel_contact</code>, <code>read_screen</code> and a few others. Python code behind these tools does the browser work with Playwright and returns short, factual results that the LLM speaks from.</p>
 
 <h3>Acting: real user interactions on the real page</h3>
@@ -100,7 +235,7 @@ Bot (Pipecat Cloud container)
 <h3>Keeping voice and screen in step</h3>
 <p>Each field is narrated with a "say while doing" helper. It queues the spoken line, performs the browser action at the same time, and waits for both. A speech tracker watches the bot actually starting and stopping speaking, so the next field doesn't begin until Cedric has finished describing the current one. An interruption stops the fill loop between fields; the field being typed is completed rather than left half-filled.</p>
 
-<h2>4. Conversation design</h2>
+<h2><span class="n">4</span>Conversation design</h2>
 <p>Pipecat Flows gives the call explicit states. Each state has its own instructions and only the tools that make sense in it:</p>
 <ul>
   <li><b>greet:</b> offer the sample or the visitor's own details;</li>
@@ -120,7 +255,7 @@ Bot (Pipecat Cloud container)
 </ul>
 <p>Uncertain values are confirmed with the visitor. The transcript shows the written form (jane.doe@stratabiz.com); only the voice says "dot" and "at".</p>
 
-<h2>5. Safety rails</h2>
+<h2><span class="n">5</span>Safety rails</h2>
 <ul>
   <li><b>Claim guard:</b> sits between the LLM and TTS. It blocks any sentence claiming the contact was saved unless the read-back has passed. It also drops anything that looks like tool output (JSON, function names), so it is never spoken or shown.</li>
   <li><b>Echo filter:</b> some setups let Cedric's own voice reach the visitor's microphone, and the speech recogniser then "hears" him slightly wrong ("Jane Doe from Stratabiz" becomes "Zango from Strep").
@@ -133,7 +268,7 @@ Bot (Pipecat Cloud container)
   <li><b>Shared demo:</b> EspoCRM's public demo is full of other people's records, so verification is always by record ID, never by name.</li>
 </ul>
 
-<h2>6. Testing</h2>
+<h2><span class="n">6</span>Testing</h2>
 <table>
   <tr><th style="width:22%">Layer</th><th>What runs</th><th style="width:30%">Cost</th></tr>
   <tr><td>1 · Unit (85)</td><td>Normalisation, dates, call state, claim guard, echo filter (with real echoed phrases), speech text, tracing filter</td><td>Free, ~5 s</td></tr>
@@ -142,7 +277,7 @@ Bot (Pipecat Cloud container)
   <tr><td>4 · End to end</td><td>Chrome with a fake microphone plays recorded WAV phrases into the deployed site; checks bot audio plays, video arrives, and the saved record matches</td><td>A few cents per run</td></tr>
 </table>
 
-<h2>7. Operations and cost</h2>
+<h2><span class="n">7</span>Operations and cost</h2>
 <ul>
   <li><b>Start-up:</b> with scale-to-zero, a cold start takes 20–55 s; a warm instance answers in about 3–5 s. The page shows a progress bar and explains the wait. The client's connection timeout was raised from 30 s to 150 s, because the 30 s default caused the early "first start fails" problem.</li>
   <li><b>Running cost:</b> about $0.03 per minute of call on Pipecat Cloud, plus STT, LLM and TTS usage. Pipecat Cloud spend is capped at $20.</li>
@@ -150,7 +285,7 @@ Bot (Pipecat Cloud container)
   <li><b>Secrets:</b> API keys live in Pipecat Cloud's secret store and Vercel environment variables. None are in the repo or the page.</li>
 </ul>
 
-<h2>8. Known limitations</h2>
+<h2><span class="n">8</span>Known limitations</h2>
 <ul>
   <li>One workflow (Create Contact) by design. Page selectors depend on EspoCRM's current markup, and the browser test layer exists to catch changes.</li>
   <li>The echo filter is a heuristic on top of the browser's echo cancellation. A correction repeated almost word for word within a few seconds of Cedric saying it could be mistaken for echo.</li>
