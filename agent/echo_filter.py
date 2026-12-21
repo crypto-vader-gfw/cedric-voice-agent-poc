@@ -45,9 +45,24 @@ def echo_score(heard: str, bot_text: str) -> float:
     return best
 
 
+def chunk_score(heard: str, bot_text: str, size: int = 4) -> float:
+    """Share of the heard phrase's 4-word chunks that closely match something Cedric said.
+
+    Long echoes are often half misheard ("...dental contact saying"), which drags a
+    whole-phrase score down; chunks still line up.
+    """
+    h = words(heard)
+    chunks = [h[i:i + size] for i in range(0, len(h), size)]
+    chunks = [c for c in chunks if len(c) >= 2] or [h]
+    hits = sum(1 for c in chunks if echo_score(" ".join(c), bot_text) >= 0.7)
+    return hits / len(chunks)
+
+
 def looks_like_echo(heard: str, bot_text: str) -> bool:
-    threshold = 0.6 if len(words(heard)) >= 5 else 0.68
-    return echo_score(heard, bot_text) >= threshold
+    n = len(words(heard))
+    if n > 6:
+        return chunk_score(heard, bot_text) >= 0.6
+    return echo_score(heard, bot_text) >= (0.6 if n >= 5 else 0.68)
 
 
 class EchoFilter(FrameProcessor):
@@ -66,7 +81,9 @@ class EchoFilter(FrameProcessor):
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
         if isinstance(frame, (TranscriptionFrame, InterimTranscriptionFrame)) and self._bot_recently_spoke():
-            if looks_like_echo(frame.text, self.voice.recent_text(self.window)):
+            # Look back as far as this phrase took to say (~0.45 s a word) plus the echo delay.
+            window = max(self.window, 0.45 * len(words(frame.text)) + 3.0)
+            if looks_like_echo(frame.text, self.voice.recent_text(window)):
                 if isinstance(frame, TranscriptionFrame):
                     self.dropped.append(frame.text)
                     logger.info(f"echo dropped: {frame.text!r}")

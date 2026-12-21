@@ -12,10 +12,12 @@ from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.flows import FlowManager
 from pipecat.frames.frames import EndFrame, InterruptionFrame, TTSSpeakFrame
 
+from pipecat.turns.user_mute import MuteUntilFirstBotCompleteUserMuteStrategy
 from pipecat.turns.user_start import MinWordsUserTurnStartStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from agent.echo_filter import EchoFilter
+from agent.speech_text import tts_transform
 from agent.speech_tracker import SpeechTracker
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
@@ -68,7 +70,8 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
     )
     stt = DeepgramSTTService(api_key=s.deepgram_api_key)
     llm = make_llm(s)
-    tts = ElevenLabsTTSService(api_key=s.elevenlabs_api_key, voice_id=s.elevenlabs_voice_id, model=ELEVENLABS_MODEL)
+    tts = ElevenLabsTTSService(api_key=s.elevenlabs_api_key, voice_id=s.elevenlabs_voice_id, model=ELEVENLABS_MODEL,
+                               text_transforms=[("*", tts_transform)])  # emails/phones spoken, shown written
 
     state = CallState.with_sample()
     guard = ClaimGuard(state, on_block=(lambda txt: tracer.event("claim_guard.blocked", text=txt)) if tracer else None)
@@ -80,6 +83,9 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
             # A turn starts from recognised words, not raw sound. Transcripts pass the EchoFilter
             # first, so Cedric's own voice can't interrupt him; one real word ("Wait") is enough.
             user_turn_strategies=UserTurnStrategies(start=[MinWordsUserTurnStartStrategy(min_words=1)]),
+            # The browser's echo canceller needs a few seconds to adapt at the start of a call;
+            # ignore the mic until Cedric's greeting has finished so it can't hear itself.
+            user_mute_strategies=[MuteUntilFirstBotCompleteUserMuteStrategy()],
         ),
     )
     rtvi = RTVIProcessor()

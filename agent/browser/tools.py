@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 
 from agent.dates import iso_to_ui, spoken_date, ui_to_iso
+from agent.speech_text import written_phone
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -47,15 +48,13 @@ def _spoken_phone(value: str) -> str:
 
 
 def spoken(field: str, value: str) -> str:
-    """How a value is read aloud: emails as words, phone digits spaced."""
-    if field in ("email", "email_2"):
-        return value.replace("@", " at ").replace(".", " dot ")
+    """How a value is written in the narration line. The TTS text transform turns emails,
+    phone numbers and postal codes into speech ("dot", "at", digit groups); the visitor's
+    transcript keeps the written form."""
     if field in ("phone", "phone_2"):
-        return _spoken_phone(value)
+        return written_phone(value)
     if field == "birthday":
         return spoken_date(value)
-    if field == "postal_code":
-        return " ".join(value)
     return value
 
 
