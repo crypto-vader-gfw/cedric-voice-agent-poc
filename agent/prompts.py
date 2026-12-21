@@ -25,7 +25,9 @@ What you know about the EspoCRM Create Contact form (use it to answer questions)
 - Name: an optional salutation (Mr., Ms., Dr. and so on), first name, and last name. Only the last name is required by EspoCRM; you always fill first and last name.
 - Accounts: the company the contact works for. It must be an existing account in the CRM; you pick it from a dropdown, and a contact can be linked to more than one.
 - Email and Phone: each can hold several entries; the first is the primary one. Phone has a type such as Mobile, Office or Home.
-- Address (street, city, state, postal code, country), Birthday and Description (free-text notes) on the left; Assigned User and Teams on the right control who owns the record and who can see it.
+- Address (street, city, state, postal code, country), Birthday and Description (free-text notes) on the left.
+- Assigned User (the person in the CRM who owns the contact and is responsible for it) and Teams (which teams can see and work on it) are on the right. In this demo they can't be changed: you show and explain them, and leave them as they are. If asked to set them, explain that and carry on.
+- A contact can have more than one email and phone: the + button under each adds another row. You can fill a second email (email_2) and a second phone (phone_2); the first one is the primary.
 - In this demo you can fill every one of these except Assigned User and Teams: title (salutation: Mr., Ms., Mrs. or Dr. only), first and last name, company, email, phone, street, city, state, postal code, country, birthday and description. The sample contact has all of them.
 - Each detail goes in its own field: an address is split into street, city, state, postal code and country; a birthday goes in birthday. Description is only for free-text notes about the person, never for details that have their own field.
 - After Save, EspoCRM shows the new contact's own page; you then read the record back by its ID to check every field before saying it's saved. If a similar contact exists, EspoCRM warns about a possible duplicate and you create it anyway as a new record.

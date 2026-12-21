@@ -20,3 +20,18 @@ async def test_full_sample_saved_and_verified(espo, last_name):
     for field in SAMPLE_CONTACT:
         expected = last_name if field == "last_name" else SAMPLE_CONTACT[field]
         assert rec.get(field, "").casefold() == expected.casefold(), (field, rec.get(field))
+
+
+async def test_second_email_and_phone_saved(espo, last_name):
+    state = CallState.with_sample()
+    state.set_value("last_name", last_name)
+    state.set_value("email_2", "jane@janedoe.dev")
+    state.set_value("phone_2", "+14155550199")
+    tools = BrowserTools(espo, state)
+    res = await tools.fill_form()
+    assert res["ok"] and res.get("all_typed"), res
+    assert state.ownership_explained
+    res = await tools.save_contact()
+    assert res.get("verified") is True, res
+    assert res["record"]["email_2"] == "jane@janedoe.dev"
+    assert res["record"]["phone_2"].replace(" ", "") == "+14155550199"

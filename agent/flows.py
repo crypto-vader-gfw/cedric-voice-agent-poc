@@ -144,7 +144,7 @@ class CedricFlow:
             description="Record a contact detail the visitor gave or changed. Use an empty value to clear a field.",
             properties={
                 "field": {"type": "string", "enum": FIELD_ENUM},
-                "value": {"type": "string", "description": "The value as said; emails and phones may be spoken forms. Birthday as YYYY-MM-DD. Title is one of Mr., Ms., Mrs., Dr. Each address part goes in its own field (street, city, state, postal_code, country); never put an address, phone or birthday in description."},
+                "value": {"type": "string", "description": "The value as said; emails and phones may be spoken forms. Birthday as YYYY-MM-DD. Title is one of Mr., Ms., Mrs., Dr. Use email_2 / phone_2 for an additional email or phone; never overwrite the first one unless asked. Each address part goes in its own field (street, city, state, postal_code, country); never put an address, phone or birthday in description."},
             },
             required=["field", "value"], handler=handler,
         )

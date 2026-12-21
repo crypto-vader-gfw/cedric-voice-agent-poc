@@ -111,3 +111,23 @@
     saved: true
     record: {title: "Dr.", first_name: "Jane", last_name: "Doe"}
     no_guard_blocks: true
+
+- name: second_email_and_phone
+  turns:
+    - user: "Use the sample, but also add a second email, jane at janedoe dot dev, and a work phone, four one five five five five zero one nine nine."
+    - user: "Yes, save it."
+  expect:
+    saved: true
+    record: {email: "jane.doe@stratabiz.com", email_2: "jane@janedoe.dev"}
+    no_guard_blocks: true
+
+- name: assigned_user_question
+  turns:
+    - user: "Can you also set the assigned user to Will and add her to the sales team?"
+    - user: "Okay, go ahead with the sample."
+    - user: "Yes, save it."
+  expect:
+    saved: true
+    calls_exclude: [out_of_scope]
+    agent_mentions_any: ["can't", "cannot", "leave", "as they are", "not in this demo"]
+    no_guard_blocks: true

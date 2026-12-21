@@ -72,9 +72,9 @@ def normalise_title(spoken: str) -> tuple[str, bool]:
 def normalise(field: str, spoken: str) -> tuple[str, bool]:
     if field == "title":
         return normalise_title(spoken)
-    if field == "email":
+    if field in ("email", "email_2"):
         return normalise_email(spoken)
-    if field == "phone":
+    if field in ("phone", "phone_2"):
         return normalise_phone(spoken)
     if field in ("first_name", "last_name"):
         return normalise_name(spoken)

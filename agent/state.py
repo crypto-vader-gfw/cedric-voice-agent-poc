@@ -12,7 +12,7 @@ from enum import Enum
 from typing import Any, Literal
 
 # Our field names, in the order they are filled on screen.
-FIELD_ORDER = ("title", "first_name", "last_name", "account", "email", "phone", "street", "city", "state",
+FIELD_ORDER = ("title", "first_name", "last_name", "account", "email", "email_2", "phone", "phone_2", "street", "city", "state",
                "postal_code", "country", "birthday", "description")
 FIELD_LABELS = {
     "title": "title",
@@ -20,7 +20,9 @@ FIELD_LABELS = {
     "last_name": "last name",
     "account": "company",
     "email": "email",
+    "email_2": "second email",
     "phone": "phone",
+    "phone_2": "second phone",
     "street": "street",
     "city": "city",
     "state": "state",
@@ -93,6 +95,7 @@ class ActionRecord:
 class CallState:
     step: str = "greet"
     fields: dict[str, Field] = field(default_factory=lambda: {n: Field() for n in FIELD_ORDER})
+    ownership_explained: bool = False  # Assigned User / Teams shown once per call
     record_id: str | None = None
     save_confirmed: bool = False  # visitor said yes to saving
     paused: bool = False

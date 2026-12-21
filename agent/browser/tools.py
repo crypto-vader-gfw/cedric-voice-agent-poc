@@ -28,6 +28,10 @@ async def _no_speak(_text: str) -> None:
     return None
 
 
+def _digits(value: str) -> str:
+    return "".join(c for c in value if c.isdigit())
+
+
 def _spoken_phone(value: str) -> str:
     """Read a phone number in groups, e.g. "plus 1, 4 1 5, 5 5 5, 0 1 3 4"."""
     plus = value.startswith("+")
@@ -44,9 +48,9 @@ def _spoken_phone(value: str) -> str:
 
 def spoken(field: str, value: str) -> str:
     """How a value is read aloud: emails as words, phone digits spaced."""
-    if field == "email":
+    if field in ("email", "email_2"):
         return value.replace("@", " at ").replace(".", " dot ")
-    if field == "phone":
+    if field in ("phone", "phone_2"):
         return _spoken_phone(value)
     if field == "birthday":
         return spoken_date(value)
@@ -148,6 +152,13 @@ class BrowserTools:
                     res["typed_now"] = typed
                     return res
                 typed.append(field)
+            if self.state.all_typed() and not self.state.ownership_explained:
+                # Show (not change) the two fields on the right that the demo leaves alone.
+                self.state.ownership_explained = True
+                await self._say_while(
+                    "On the right, Assigned User sets who owns this contact, and Teams sets which teams can see it. "
+                    "In this demo we leave those two as they are.",
+                    self.crm.explain_ownership_fields())
             return self._result(True, typed_now=typed, all_typed=self.state.all_typed())
         return await self._run("fill_form", {}, go)
 
@@ -166,6 +177,17 @@ class BrowserTools:
     async def _fill_one(self, field: str) -> dict[str, Any]:
         f = self.state.fields[field]
         label = FIELD_LABELS[field]
+        if field in ("email_2", "phone_2"):
+            if not self.state.fields[field[:-2]].value:
+                return self._result(False, field=field, note=f"Add the first {field[:-2]} before a second one.")
+            kind = field[:-2]
+            shown = await self.crm.set_row_text(kind, 1, f.value or "", caption=f"{label.capitalize()}: {f.value}")
+            if kind == "phone":  # the page may format the number; compare digits
+                shown = f.value if _digits(shown) == _digits(f.value or "") else shown
+            self.state.mark_typed(field, shown)
+            if self.state.fields[field].status == FieldStatus.TYPED:
+                return {"ok": True}
+            return self._result(False, field=field, page_shows=shown, note="The page shows something different.")
         if field == "title":
             if f.value not in TITLE_OPTIONS:
                 return self._result(False, field=field, note=f"EspoCRM only offers {', '.join(TITLE_OPTIONS)}. Ask which one.")
@@ -271,6 +293,7 @@ class BrowserTools:
         if rec is None:
             return self._result(False, error="Saved, but the record could not be read back", record_id=record_id)
         ours = {"account": rec["account"], "title": rec["salutationName"],
+                "email_2": rec["emailAddress2"], "phone_2": rec["phoneNumber2"],
                 **{ours_name: rec.get(espo, "") for ours_name, espo in ESPO_TEXT_FIELDS.items()}}
         mismatches = self.state.mark_saved(record_id, ours)
         facts: dict[str, Any] = {"record_id": record_id, "record": {k: v for k, v in ours.items() if v}}

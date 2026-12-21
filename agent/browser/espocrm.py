@@ -194,6 +194,37 @@ class EspoCRM:
         loc = self.page.locator(TEXT_FIELDS[name])
         return await loc.input_value() if await loc.count() else None
 
+    # Extra email / phone rows: EspoCRM adds a row with the "+" button under the first one.
+    ROWS = {
+        "email": (".cell[data-name=emailAddress] input.email-address", ".cell[data-name=emailAddress] button[data-action=addEmailAddress]"),
+        "phone": (".cell[data-name=phoneNumber] input.phone-number", ".cell[data-name=phoneNumber] button[data-action=addPhoneNumber]"),
+    }
+
+    async def set_row_text(self, kind: str, index: int, value: str, caption: str) -> str:
+        """Type into row `index` (0 = first) of the email or phone list, adding rows with "+"."""
+        inputs, add = self.ROWS[kind]
+        rows = self.page.locator(inputs)
+        while await rows.count() <= index:
+            await self.point_at(add, f"Add another {kind}")
+            await self.page.locator(add).first.click()
+            await self.page.wait_for_timeout(250)
+        box = rows.nth(index)
+        await box.scroll_into_view_if_needed()
+        await self.point_at(f"{inputs} >> nth={index}", caption)
+        await box.click()
+        await box.fill("")
+        await box.press_sequentially(value, delay=self.type_delay_ms)
+        await box.evaluate("e => e.blur()")
+        await self.page.wait_for_timeout(150)
+        return await box.input_value()
+
+    async def explain_ownership_fields(self) -> None:
+        """Point at Assigned User and Teams (read-only in this demo)."""
+        await self.point_at(".cell[data-name=assignedUser]", "Assigned User: who owns this contact")
+        await self.page.wait_for_timeout(2500)
+        await self.point_at(".cell[data-name=teams]", "Teams: which teams can see it")
+        await self.page.wait_for_timeout(2500)
+
     async def set_salutation(self, value: str) -> str:
         """Pick a title (Mr., Ms., Mrs., Dr.) from the salutation dropdown; return what it shows."""
         cell = ".cell[data-name=name] .selectize-control"
@@ -340,7 +371,11 @@ class EspoCRM:
             "lastName": body.get("lastName") or "",
             "account": body.get("accountName") or "",
             "emailAddress": body.get("emailAddress") or "",
+            "emailAddress2": next((e.get("emailAddress", "") for e in body.get("emailAddressData") or []
+                                   if not e.get("primary")), ""),
             "phoneNumber": body.get("phoneNumber") or "",
+            "phoneNumber2": next((p.get("phoneNumber", "") for p in body.get("phoneNumberData") or []
+                                  if not p.get("primary")), ""),
             "addressStreet": body.get("addressStreet") or "",
             "addressCity": body.get("addressCity") or "",
             "addressState": body.get("addressState") or "",

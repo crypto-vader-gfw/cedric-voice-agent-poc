@@ -28,7 +28,7 @@ RATE = 16000
 
 # (wav name or None for silence, seconds of silence after)
 SCENARIOS = {
-    "happy": {"script": [(None, 50), ("go_ahead", 95), ("save", 30), ("goodbye", 60)],
+    "happy": {"script": [(None, 50), ("go_ahead", 115), ("save", 30), ("goodbye", 60)],
               "expect_first": "Jane", "expect_last": "Doe"},
     "status": {"script": [(None, 50), ("go_ahead", 1), ("status", 35), ("save", 30), ("goodbye", 60)],
                "expect_first": "Jane", "expect_last": "Doe"},
