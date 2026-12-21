@@ -178,6 +178,7 @@ async function attachVideo(track: MediaStreamTrack) {
   video.srcObject = new MediaStream([track]);
   video.play().catch(() => undefined);
   await finishProgress();
+  if (videoTrackId !== track.id) return; // the call ended (or restarted) during the wait
   video.classList.add("live");
   $("placeholder").hidden = true;
   stopVideoWatchdog();
@@ -204,16 +205,26 @@ function stopVideoWatchdog() {
   videoWatchdog = 0;
 }
 
-// Tells the bot how the video start went, so its logs show page-side problems too.
+// Tells the bot how the video start went, so its logs show page-side problems too. Messages
+// can only be sent once the client is "ready", so a report made earlier waits and is sent
+// from onBotReady. (If the page never gets ready, the bot logs that on its own side.)
+let pendingVideoStatus: Record<string, unknown> | null = null;
 function reportVideo(status: "live" | "missing") {
+  pendingVideoStatus = {
+    status,
+    seconds_since_start: Math.round((Date.now() - startClickedAt) / 1000),
+    client_state: client?.state ?? "none",
+    browser: navigator.userAgent,
+  };
+  flushVideoStatus();
+}
+function flushVideoStatus() {
+  if (!pendingVideoStatus || client?.state !== "ready") return;
   try {
-    client?.sendClientMessage("video_status", {
-      status,
-      seconds_since_start: Math.round((Date.now() - startClickedAt) / 1000),
-      browser: navigator.userAgent,
-    });
+    client.sendClientMessage("video_status", pendingVideoStatus);
+    pendingVideoStatus = null;
   } catch {
-    // Not connected far enough to send messages; nothing else to do.
+    // Keep it for the next attempt.
   }
 }
 
@@ -252,6 +263,9 @@ async function start(withMic: boolean) {
   browserReadyAt = 0;
   videoTrackId = "";
   videoWarned = false;
+  pendingVideoStatus = null;
+  video.classList.remove("live"); // a call that ended mid-start may have left these behind
+  video.srcObject = null;
   textForm.hidden = false; // typing is always available alongside the mic
   $("mic-btn").classList.toggle("on", !withMic);
 
@@ -278,6 +292,7 @@ async function start(withMic: boolean) {
         setState("incall");
         setStatus("Listening");
         startTimer();
+        flushVideoStatus();
       },
       onBotStartedSpeaking: () => {
         setStatus("Speaking");

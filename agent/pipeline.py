@@ -132,8 +132,16 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
             pass
         await worker.queue_frame(EndFrame())
 
+    async def watch_client_ready(seconds: float = 20.0) -> None:
+        # A page can join the room and play audio without finishing its own start-up
+        # (no client-ready); it then can't send us anything, so record it from this side.
+        await asyncio.sleep(seconds)
+        if not rtvi.client_ready and not ended.is_set():
+            logger.warning(f"call {call_id} page joined {seconds:.0f}s ago but never sent client-ready")
+
     @transport.event_handler("on_client_connected")
     async def on_connected(_transport, _client):
+        asyncio.create_task(watch_client_ready())
         await notify("status", {"status": "connecting"})
         try:
             await browser_task
