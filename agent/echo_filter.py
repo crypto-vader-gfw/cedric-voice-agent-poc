@@ -20,14 +20,27 @@ from difflib import SequenceMatcher
 from loguru import logger
 from pipecat.frames.frames import Frame, InterimTranscriptionFrame, TranscriptionFrame
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
+from pipecat.processors.frameworks.rtvi.frames import RTVIServerMessageFrame
 
+from agent.speech_text import to_speech
 from agent.speech_tracker import SpeechTracker
 
 _WORD = re.compile(r"[a-z0-9']+")
 
 
+_DIGITS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+
+
 def words(text: str) -> list[str]:
-    return _WORD.findall(text.lower())
+    """Words as heard: the STT writes "plus one four one five", Cedric's text says "+1 415",
+    so emails and numbers are put into spoken form and digits become words on both sides."""
+    out: list[str] = []
+    for w in _WORD.findall(to_speech(text).lower()):
+        if w.isdigit():
+            out.extend(_DIGITS[int(c)] for c in w)
+        else:
+            out.append(w)
+    return out
 
 
 def echo_score(heard: str, bot_text: str) -> float:
@@ -74,18 +87,44 @@ class EchoFilter(FrameProcessor):
         # whereas a correction ("make the first name Janet") refers to something said earlier.
         self.window = window_seconds
         self.dropped: list[str] = []
+        self._greeted = False
 
     def _bot_recently_spoke(self) -> bool:
         return self.voice.speaking or time.monotonic() - self.voice.last_change < self.tail
 
+    def _greeting_done(self) -> bool:
+        # Matches the mic mute in the user aggregator: nothing counts until the greeting ends.
+        # Latches: checked on every frame (audio flows constantly), so it flips as the greeting ends.
+        if not self._greeted and ((self.voice.starts >= 1 and not self.voice.speaking) or self.voice.starts >= 2):
+            self._greeted = True
+        return self._greeted
+
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
-        if isinstance(frame, (TranscriptionFrame, InterimTranscriptionFrame)) and self._bot_recently_spoke():
+        self._greeting_done()
+        if not isinstance(frame, (TranscriptionFrame, InterimTranscriptionFrame)):
+            await self.push_frame(frame, direction)
+            return
+        if not self._greeting_done():
+            if isinstance(frame, TranscriptionFrame):
+                self.dropped.append(frame.text)
+                logger.info(f"ignored during greeting: {frame.text!r}")
+            return
+        if self._bot_recently_spoke():
             # Look back as far as this phrase took to say (~0.45 s a word) plus the echo delay.
             window = max(self.window, 0.45 * len(words(frame.text)) + 3.0)
-            if looks_like_echo(frame.text, self.voice.recent_text(window)):
+            recent = self.voice.recent_text(window)
+            # Once Cedric has stopped, only a near-exact repeat is echo: a quick "Yes, save it"
+            # after "Shall I save it?" shares words but is a real answer.
+            echo = (looks_like_echo(frame.text, recent) if self.voice.speaking
+                    else echo_score(frame.text, recent) >= 0.9 and len(words(frame.text)) >= 2)
+            if echo:
                 if isinstance(frame, TranscriptionFrame):
                     self.dropped.append(frame.text)
                     logger.info(f"echo dropped: {frame.text!r}")
                 return
+        # The page shows the visitor's words from this message (not the raw STT feed),
+        # so echoes and greeting-time noise never appear as "you said".
+        await self.push_frame(RTVIServerMessageFrame(data={
+            "type": "user_said", "text": frame.text, "final": isinstance(frame, TranscriptionFrame)}), direction)
         await self.push_frame(frame, direction)

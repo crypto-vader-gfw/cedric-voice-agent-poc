@@ -172,6 +172,9 @@ async function attachVideo(track: MediaStreamTrack) {
 
 function handleServerMessage(data: any) {
   switch (data?.type) {
+    case "user_said":
+      if (data.text?.trim()) userSays(data.text, !!data.final);
+      break;
     case "status":
       if (data.status === "working") setStatus("Working");
       else if (data.status === "paused") setStatus("Paused");
@@ -231,7 +234,7 @@ async function start(withMic: boolean) {
       onBotStoppedSpeaking: () => setStatus(paused ? "Paused" : "Listening"),
       onUserStartedSpeaking: () => setStatus("Listening"),
       onUserStoppedSpeaking: () => setStatus("Thinking"),
-      onUserTranscript: (d) => userSays(d.text, d.final),
+      // Visitor lines come from the bot's "user_said" message, after its echo filter.
       onBotOutput: (d: any) => {
         if (d.output_type === "word") return;
         if (d.spoken === false && d.will_be_spoken === false) return;
