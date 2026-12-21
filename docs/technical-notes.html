@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cedric voice agent: technical notes</title>
+<style>
+  @page { size: A4; margin: 18mm 17mm 18mm 17mm; }
+  body { font-family: "Segoe UI", Inter, Arial, sans-serif; color: #1f2933; font-size: 10.3pt; line-height: 1.45; }
+  h1 { color: #0f766e; font-size: 21pt; margin: 0 0 2pt; }
+  .sub { color: #52606d; margin: 0 0 12pt; }
+  h2 { color: #0f766e; font-size: 13pt; border-bottom: 1.5pt solid #99e2d0; padding-bottom: 2pt; margin: 16pt 0 6pt; page-break-after: avoid; }
+  h3 { font-size: 10.8pt; margin: 10pt 0 3pt; page-break-after: avoid; }
+  p, li { margin: 0 0 4pt; }
+  ul, ol { padding-left: 16pt; margin: 0 0 6pt; }
+  code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 9pt; background: #eef6f4; padding: 0 2pt; border-radius: 2pt; }
+  table { border-collapse: collapse; width: 100%; margin: 4pt 0 8pt; font-size: 9.5pt; page-break-inside: avoid; }
+  th, td { border: 0.6pt solid #cbd5d1; padding: 3pt 5pt; text-align: left; vertical-align: top; }
+  th { background: #e6f4f1; }
+  .box { background: #f4f1ea; border-left: 3pt solid #0f766e; padding: 6pt 9pt; margin: 6pt 0 8pt; page-break-inside: avoid; }
+  .flow { font-family: Consolas, monospace; font-size: 8.8pt; background: #f7faf9; border: 0.6pt solid #cbd5d1; padding: 7pt; white-space: pre; line-height: 1.35; page-break-inside: avoid; }
+  .links a { color: #0f766e; }
+  .foot { color: #7b8794; font-size: 8.5pt; margin-top: 14pt; }
+</style>
+</head>
+<body>
+
+<h1>Cedric voice agent: technical notes</h1>
+<p class="sub">A voice agent that adds a Contact in the public EspoCRM demo by operating a real browser, explaining each step as it goes. December 2026 · Wayne C</p>
+
+<div class="box links">
+  <b>Live demo:</b> <a href="https://cedric-voice-agent.vercel.app">cedric-voice-agent.vercel.app</a><br>
+  <b>Source:</b> <a href="https://github.com/crypto-vader-gfw/cedric-voice-agent-poc">github.com/crypto-vader-gfw/cedric-voice-agent-poc</a><br>
+  <b>Target app:</b> EspoCRM public demo, <a href="https://demo.us.espocrm.com">demo.us.espocrm.com</a> (shared with other visitors)
+</div>
+
+<h2>1. What it does</h2>
+<p>The visitor opens the page and starts a call. Cedric greets them and offers a sample person (Jane Doe from Stratabiz) or their own details. He then opens Contacts, clicks Create Contact and fills the form one field at a time, saying each value as he types it. The visitor watches this as live video of the browser.</p>
+<p>The visitor can interrupt at any point ("wait, make it Janet"), ask questions about the form, cancel, or have Cedric save. Cedric says "saved" only after he has read the new record back from EspoCRM by its ID and checked every field.</p>
+<p>Supported fields:</p>
+<ul>
+  <li>title, first and last name, company (linked to an existing account);</li>
+  <li>email, plus a second email;</li>
+  <li>phone and phone type, plus a second phone and its type;</li>
+  <li>street, city, state, postal code, country;</li>
+  <li>birthday and description.</li>
+</ul>
+<p>Assigned User and Teams are pointed out and explained, but left as they are.</p>
+
+<h2>2. Stack</h2>
+<table>
+  <tr><th style="width:24%">Layer</th><th>Choice</th><th style="width:36%">Why</th></tr>
+  <tr><td>Voice pipeline</td><td>Pipecat 1.19 (Python 3.12) with Pipecat Flows for the conversation states</td><td>Streaming frames, interruption handling and function calling in one framework.</td></tr>
+  <tr><td>Transport</td><td>Daily WebRTC: visitor audio in, bot audio out, browser as the bot's video track</td><td>No separate screen-share channel; the browser is just the bot's camera.</td></tr>
+  <tr><td>Speech to text</td><td>Deepgram streaming STT</td><td>Low-latency interim and final transcripts.</td></tr>
+  <tr><td>LLM</td><td>Google Gemini 3.5 Flash, thinking budget 0, temperature 0.3</td><td>About 1 s to first token with thinking off (3–4 s with it on). Reliable tool calls.</td></tr>
+  <tr><td>Text to speech</td><td>ElevenLabs <code>eleven_flash_v2_5</code> (streaming)</td><td>Their lowest-latency model; about 0.25 s to first audio.</td></tr>
+  <tr><td>Browser</td><td>Playwright driving Chromium, headless, 1280×800, inside the bot container</td><td>Real clicks and typing on the real app; nothing is simulated.</td></tr>
+  <tr><td>Bot hosting</td><td>Pipecat Cloud (agent-3x, us-west, max 3 concurrent, scale to zero)</td><td>Managed Daily rooms and autoscaling; costs nothing when idle.</td></tr>
+  <tr><td>Web page</td><td>Vite + TypeScript, Pipecat client-js; hosted on Vercel</td><td>A static page plus one serverless function.</td></tr>
+  <tr><td>Session start</td><td>Vercel function <code>/api/start</code> calls Pipecat Cloud <code>/start</code></td><td>Keeps the Pipecat API key server-side; the page only receives a room URL and token.</td></tr>
+  <tr><td>Observability</td><td>OpenTelemetry → Langfuse (one trace per call: STT, LLM, TTS and tool spans)</td><td>Each call can be replayed turn by turn when something goes wrong.</td></tr>
+</table>
+
+<h3>Request path</h3>
+<div class="flow">Visitor's browser (Vercel page)
+  |  1. POST /api/start --> Vercel function --> Pipecat Cloud /start
+  |                                             (creates a Daily room, starts the bot)
+  v  2. visitor and bot join the same Daily WebRTC room
+Bot (Pipecat Cloud container)
+  audio in : visitor mic --> Deepgram STT --> echo filter --> Gemini + Flows
+  audio out: bot audio  <-- ElevenLabs TTS <-- claim guard <-- Gemini + Flows
+  tools    : Gemini + Flows --tool calls--> Playwright --> headless Chromium
+  video out: bot video  <-- CDP screencast <-- headless Chromium
+  browser  : headless Chromium --clicks, typing, REST read-back--> EspoCRM demo</div>
+
+<h2>3. How the agent sees and operates the interface</h2>
+<p>The LLM never touches the page directly and never sees pixels. It calls a small set of tools: <code>set_field</code>, <code>fill_form</code>, <code>read_form</code>, <code>save_contact</code>, <code>cancel_contact</code>, <code>read_screen</code> and a few others. Python code behind these tools does the browser work with Playwright and returns short, factual results that the LLM speaks from.</p>
+
+<h3>Acting: real user interactions on the real page</h3>
+<ul>
+  <li><b>Navigation:</b> Cedric logs in, clicks Contacts in the left menu, then clicks Create Contact, just as a person would. If EspoCRM shows a "leave this page?" dialog, he confirms it.</li>
+  <li><b>Text fields:</b> he clicks the field, clears it, types the value character by character (so viewers see it being typed) and then blurs the field. Blurring instead of pressing Escape matters: Escape cancels the EspoCRM form.</li>
+  <li><b>Dropdowns:</b> title (Mr., Ms., Mrs., Dr.) and phone type (Mobile, Office, Home, Fax, Other) are custom selectize controls. He opens the control and clicks the option by its <code>data-value</code>.</li>
+  <li><b>Extra rows:</b> for a second email or phone, he clicks the "+" button under the first one, then types into the new row.</li>
+  <li><b>Company:</b> a link field. He types the name, reads the suggestion list and picks an exact match. If several companies match, he asks the visitor which one.</li>
+  <li><b>Save:</b> he clicks Save and watches for one of four outcomes: the URL changes to <code>#Contact/view/&lt;id&gt;</code>, a duplicate warning appears (he asks the visitor), validation errors appear (he reads them out), or it times out.</li>
+  <li><b>Showing his work:</b> an injected script (<code>overlay.js</code>) draws a cursor, highlights the target element and shows a caption such as "Phone type: Office" before each action. It never blocks clicks.</li>
+</ul>
+
+<h3>Reading: DOM state, then the API for verification</h3>
+<ul>
+  <li><b>While filling:</b> after typing, he reads the field's actual value back from the DOM and compares it with what he meant to type, comparing digits only for phone numbers because EspoCRM reformats them. A mismatch is reported to the LLM rather than glossed over.</li>
+  <li><b>Screen state:</b> <code>read_screen</code> and <code>read_form</code> return the page title and heading, the URL route, login state, any open dialogs, and the form's values and validation errors. The LLM uses this to answer "what have you done so far?"</li>
+  <li><b>After saving:</b> he reads the record through EspoCRM's own REST API (<code>GET api/v1/Contact/&lt;id&gt;</code>), called from inside the logged-in page, so it uses the same session as the visitor sees. Every field is checked against what was asked for, including the second email and phone and the phone types. Only then may he say "saved".</li>
+</ul>
+
+<h3>Streaming the browser to the visitor</h3>
+<p>Chromium's DevTools screencast (<code>Page.startScreencast</code> over CDP) sends a JPEG only when the page repaints. Frames are acknowledged one at a time, decoded in a worker thread, and passed to Daily as the bot's video track at up to 10 fps and about 2.5 Mbps. Only the newest frame is kept, so a busy page can't starve the audio. When the page is still, the transport repeats the last image, which costs almost nothing.</p>
+
+<h3>Keeping voice and screen in step</h3>
+<p>Each field is narrated with a "say while doing" helper. It queues the spoken line, performs the browser action at the same time, and waits for both. A speech tracker watches the bot actually starting and stopping speaking, so the next field doesn't begin until Cedric has finished describing the current one. An interruption stops the fill loop between fields; the field being typed is completed rather than left half-filled.</p>
+
+<h2>4. Conversation design</h2>
+<p>Pipecat Flows gives the call explicit states. Each state has its own instructions and only the tools that make sense in it:</p>
+<ul>
+  <li><b>greet:</b> offer the sample or the visitor's own details;</li>
+  <li><b>collect:</b> gather details;</li>
+  <li><b>fill:</b> type into the form;</li>
+  <li><b>review:</b> read back the key details and ask before saving;</li>
+  <li><b>done:</b> offer another contact or finish;</li>
+  <li><b>cancelled</b> and <b>end</b>.</li>
+</ul>
+<p>Because of this, the model can't save a contact before the review step, and a question such as "what fields are there?" is not treated as agreement to start.</p>
+<p>Spoken values are normalised before use:</p>
+<ul>
+  <li>"jane dot doe at stratabiz dot com" becomes an email address;</li>
+  <li>spoken digits become a phone number;</li>
+  <li>"April twelfth 1990" becomes 1990-04-12, then MM/DD/YYYY for EspoCRM;</li>
+  <li>"doctor" becomes Dr.; "work phone" becomes the Office type.</li>
+</ul>
+<p>Uncertain values are confirmed with the visitor. The transcript shows the written form (jane.doe@stratabiz.com); only the voice says "dot" and "at".</p>
+
+<h2>5. Safety rails</h2>
+<ul>
+  <li><b>Claim guard:</b> sits between the LLM and TTS. It blocks any sentence claiming the contact was saved unless the read-back has passed. It also drops anything that looks like tool output (JSON, function names), so it is never spoken or shown.</li>
+  <li><b>Echo filter:</b> some setups let Cedric's own voice reach the visitor's microphone, and the speech recogniser then "hears" him slightly wrong ("Jane Doe from Stratabiz" becomes "Zango from Strep").
+    <ul>
+      <li>Transcripts that arrive while he is speaking, and closely match what he said in the last few seconds, are dropped. Matching is fuzzy and in spoken form, so "plus one four one five" matches "+1 415".</li>
+      <li>The microphone is ignored until his greeting has finished.</li>
+      <li>The chat only shows words the filter accepted. Real interruptions such as "wait" or "cancel" still get through; this is covered by unit tests built from real echoed calls.</li>
+    </ul></li>
+  <li><b>No double actions:</b> a repeated <code>fill_form</code> while a fill is running returns at once instead of starting a second one. Typing the same value into an already-correct field is skipped.</li>
+  <li><b>Shared demo:</b> EspoCRM's public demo is full of other people's records, so verification is always by record ID, never by name.</li>
+</ul>
+
+<h2>6. Testing</h2>
+<table>
+  <tr><th style="width:22%">Layer</th><th>What runs</th><th style="width:30%">Cost</th></tr>
+  <tr><td>1 · Unit (85)</td><td>Normalisation, dates, call state, claim guard, echo filter (with real echoed phrases), speech text, tracing filter</td><td>Free, ~5 s</td></tr>
+  <tr><td>2 · Browser</td><td>Real EspoCRM demo in local headless Chrome: fill every field, extra rows, phone types, save, read back by ID</td><td>Free, ~1 min</td></tr>
+  <tr><td>3 · Conversations (13)</td><td>Gemini plus Flows with scripted visitor turns, no audio: corrections, cancel, questions, title change, address split, second email and phone, phone types</td><td>Gemini only; never ElevenLabs or Pipecat Cloud</td></tr>
+  <tr><td>4 · End to end</td><td>Chrome with a fake microphone plays recorded WAV phrases into the deployed site; checks bot audio plays, video arrives, and the saved record matches</td><td>A few cents per run</td></tr>
+</table>
+
+<h2>7. Operations and cost</h2>
+<ul>
+  <li><b>Start-up:</b> with scale-to-zero, a cold start takes 20–55 s; a warm instance answers in about 3–5 s. The page shows a progress bar and explains the wait. The client's connection timeout was raised from 30 s to 150 s, because the 30 s default caused the early "first start fails" problem.</li>
+  <li><b>Running cost:</b> about $0.03 per minute of call on Pipecat Cloud, plus STT, LLM and TTS usage. Pipecat Cloud spend is capped at $20.</li>
+  <li><b>Limits:</b> each call is capped at 10 minutes, a call with nothing happening ends itself, and at most 3 calls run at once.</li>
+  <li><b>Secrets:</b> API keys live in Pipecat Cloud's secret store and Vercel environment variables. None are in the repo or the page.</li>
+</ul>
+
+<h2>8. Known limitations</h2>
+<ul>
+  <li>One workflow (Create Contact) by design. Page selectors depend on EspoCRM's current markup, and the browser test layer exists to catch changes.</li>
+  <li>The echo filter is a heuristic on top of the browser's echo cancellation. A correction repeated almost word for word within a few seconds of Cedric saying it could be mistaken for echo.</li>
+  <li>The start endpoint is open (it's a public demo). Abuse is bounded by the concurrency, call-length and spend caps rather than by authentication.</li>
+  <li>Email flags (Primary, Opted Out, Invalid), Assigned User and Teams are explained but not changed.</li>
+</ul>
+
+<p class="foot">Generated from docs/technical-notes.html in the repository. More detail: docs/04-spec.md (build spec), docs/02-workflow-description.md (behaviour), docs/build-log.md (progress and measurements).</p>
+</body>
+</html>
