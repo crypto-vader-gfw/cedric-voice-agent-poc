@@ -129,8 +129,16 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
             pass
         await worker.queue_frame(EndFrame())
 
+    async def watch_client_ready(seconds: float = 20.0) -> None:
+        # A page can join the room and play audio without finishing its own start-up
+        # (no client-ready); it then can't send us anything, so record it from this side.
+        await asyncio.sleep(seconds)
+        if not rtvi.client_ready and not ended.is_set():
+            logger.warning(f"call {call_id} page joined {seconds:.0f}s ago but never sent client-ready")
+
     @transport.event_handler("on_client_connected")
     async def on_connected(_transport, _client):
+        asyncio.create_task(watch_client_ready())
         await notify("status", {"status": "connecting"})
         try:
             await browser_task
@@ -186,6 +194,11 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
             await notify("status", {"status": "idle"})
         elif kind == "end":
             await end_call("visitor_ended")
+        elif kind == "video_status":
+            # The page reports whether Cedric's browser video reached it (and how long it took).
+            data = getattr(message, "data", None) or (message.get("data") if isinstance(message, dict) else None) or {}
+            logger.info(f"call {call_id} page video {data.get('status')} after {data.get('seconds_since_start')}s "
+                        f"({str(data.get('browser', ''))[:120]})")
 
     async def call_timer():
         await asyncio.sleep(max(0, s.call_max_seconds - 30))
@@ -206,6 +219,7 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
                          reason=end_reason["reason"], record_ids=",".join(saved),
                          actions=len(state.history), guard_blocks=len(guard.blocked))
         if cast := crm_holder.get("cast"):
+            logger.info(f"call {call_id} video frames: {cast.received} from Chrome, {cast.pushed} sent")
             await cast.stop()
         browser_task.cancel()
         await backend.close()
