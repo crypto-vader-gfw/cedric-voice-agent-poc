@@ -63,6 +63,7 @@ class BrowserTools:
         self.notify = notify or _no_notify
         self.speak = speak or _no_speak  # narration lines, spoken just before each step
         self.tracer = tracer  # agent.tracing.ToolTracer or None
+        self._busy_with: str | None = None
         self._lock = asyncio.Lock()  # one browser action at a time (the model may call tools in parallel)
 
     # ---- helpers -------------------------------------------------------
@@ -76,6 +77,7 @@ class BrowserTools:
         started = time.monotonic()
         try:
             async with self._lock:
+                self._busy_with = name
                 result = await fn()
         except BrowserActionError as e:
             result = self._result(False, error=str(e), screen=await self._safe_screen())
@@ -116,9 +118,14 @@ class BrowserTools:
     async def fill_form(self) -> dict[str, Any]:
         """Open the form if needed, then type every field still to type, narrating each.
 
+        If a fill is already running (the model sometimes calls it twice at once), this call
+        returns at once instead of queueing a second pass.
+
         Stops after the current field if the visitor starts speaking; the result says
         exactly what is on screen so the agent can answer truthfully.
         """
+        if self._lock.locked() and self._busy_with == "fill_form":
+            return self._result(True, note="Already filling the form; it continues on its own. Don't call fill_form again.")
         async def go():
             self.state.interrupted = False
             typed: list[str] = []

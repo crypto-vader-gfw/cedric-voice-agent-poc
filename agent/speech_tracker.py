@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections import deque
 
-from pipecat.frames.frames import BotStartedSpeakingFrame, BotStoppedSpeakingFrame, Frame, InterruptionFrame
+from pipecat.frames.frames import BotStartedSpeakingFrame, BotStoppedSpeakingFrame, Frame, InterruptionFrame, TTSTextFrame
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
 
@@ -22,6 +23,12 @@ class SpeechTracker(FrameProcessor):
         self.last_change = time.monotonic()
         self.starts = 0
         self._changed = asyncio.Event()
+        self._said: deque[tuple[float, str]] = deque(maxlen=200)
+
+    def recent_text(self, window: float = 15.0) -> str:
+        """What Cedric said in the last `window` seconds, in order (for echo detection)."""
+        cutoff = time.monotonic() - window
+        return " ".join(text for t, text in self._said if t >= cutoff)
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
@@ -30,6 +37,8 @@ class SpeechTracker(FrameProcessor):
             self.starts += 1
         elif isinstance(frame, (BotStoppedSpeakingFrame, InterruptionFrame)):
             self._set(False)
+        elif isinstance(frame, TTSTextFrame) and frame.text:
+            self._said.append((time.monotonic(), frame.text))
         await self.push_frame(frame, direction)
 
     def _set(self, speaking: bool) -> None:

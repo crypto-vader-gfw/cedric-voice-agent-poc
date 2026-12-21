@@ -12,6 +12,10 @@ from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.flows import FlowManager
 from pipecat.frames.frames import EndFrame, InterruptionFrame, TTSSpeakFrame
 
+from pipecat.turns.user_start import MinWordsUserTurnStartStrategy
+from pipecat.turns.user_turn_strategies import UserTurnStrategies
+
+from agent.echo_filter import EchoFilter
 from agent.speech_tracker import SpeechTracker
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
@@ -68,13 +72,18 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
 
     state = CallState.with_sample()
     guard = ClaimGuard(state, on_block=(lambda txt: tracer.event("claim_guard.blocked", text=txt)) if tracer else None)
+    voice = SpeechTracker()  # knows when Cedric is audibly speaking and what he said
     agg = LLMContextAggregatorPair(
         LLMContext(),
-        user_params=LLMUserAggregatorParams(vad_analyzer=SileroVADAnalyzer(), user_idle_timeout=s.idle_prompt_seconds),
+        user_params=LLMUserAggregatorParams(
+            vad_analyzer=SileroVADAnalyzer(), user_idle_timeout=s.idle_prompt_seconds,
+            # A turn starts from recognised words, not raw sound. Transcripts pass the EchoFilter
+            # first, so Cedric's own voice can't interrupt him; one real word ("Wait") is enough.
+            user_turn_strategies=UserTurnStrategies(start=[MinWordsUserTurnStartStrategy(min_words=1)]),
+        ),
     )
     rtvi = RTVIProcessor()
-    voice = SpeechTracker()
-    pipeline = Pipeline([transport.input(), stt, agg.user(), InterruptWatcher(state), llm, guard, tts, transport.output(), voice, agg.assistant()])
+    pipeline = Pipeline([transport.input(), stt, EchoFilter(voice), agg.user(), InterruptWatcher(state), llm, guard, tts, transport.output(), voice, agg.assistant()])
     worker = PipelineWorker(
         pipeline,
         params=PipelineParams(enable_metrics=True, enable_usage_metrics=True),

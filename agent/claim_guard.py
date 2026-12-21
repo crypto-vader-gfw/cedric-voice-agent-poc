@@ -51,6 +51,14 @@ def guard_text(text: str, state: CallState) -> tuple[str, list[str]]:
     return " ".join(s for s in out if s), blocked
 
 
+_MACHINE = re.compile(r'[{}\[\]]|"\w+"\s*:|async_tool|tool_call|function_call|\b[a-z]+_[a-z_]+\s*\(|\b(?:set_field|fill_form|save_contact|use_sample|start_demo|get_status|read_screen|cancel_contact|out_of_scope|end_call)\b')
+
+
+def is_machine_text(text: str) -> bool:
+    """Tool output or code the model sometimes echoes; never say it or show it."""
+    return bool(_MACHINE.search(text))
+
+
 class ClaimGuard(FrameProcessor):
     """Buffers LLM text per sentence and rewrites false claims before TTS hears them."""
 
@@ -77,6 +85,9 @@ class ClaimGuard(FrameProcessor):
         await self.push_frame(frame, direction)
 
     async def _emit(self, sentence: str):
+        if is_machine_text(sentence):
+            logger.warning(f"claim_guard.dropped_machine_text: {sentence.strip()[:120]!r}")
+            return
         text, blocked = guard_text(sentence.strip(), self.state)
         for b in blocked:
             self.blocked.append(b)
