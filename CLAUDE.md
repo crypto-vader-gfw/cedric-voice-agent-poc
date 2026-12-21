@@ -15,7 +15,9 @@ Read first: `docs/04-spec.md` (the build spec), `docs/02-workflow-description.md
 ## Branches and review (strict)
 - `main` is the reviewed, submitted version. `develop` is the integration branch. Both are protected on GitHub: no direct pushes, no force-pushes, changes only by pull request.
 - Every change starts on a feature branch off `develop` (`feat/…`, `fix/…`, `chore/…`, `docs/…`) and goes to `develop` by pull request.
-- Before merging into `develop`: run the test layers the change touches, then have a separate review agent review the PR diff and post its findings on the PR. Fix what it finds; merge only when the review is clean and the tests pass.
+- Before merging into `develop`: run the test layers the change touches, within the cost guards below. Layers 1–3 are required for code changes; layer 4 and deployed runs only with the owner's go-ahead.
+- Then a separate review agent reviews the PR diff and posts one comment ending `Verdict: approve` or `Verdict: changes requested`. After any fix, the review agent reviews the new diff again.
+- Merge into `develop` only when the latest review comment says `Verdict: approve`, all review threads are resolved, and the tests pass.
 - `develop` → `main` needs the owner's review. Open the PR if asked, but never merge into `main`, and never push to `main`.
 - Never rewrite `main` or `develop` history.
 
