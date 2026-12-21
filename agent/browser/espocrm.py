@@ -22,6 +22,12 @@ TEXT_FIELDS: dict[str, str] = {
     "lastName": "input[data-name=lastName]",
     "emailAddress": ".cell[data-name=emailAddress] input.email-address",
     "phoneNumber": ".cell[data-name=phoneNumber] input.phone-number",
+    "addressStreet": "textarea[data-name=addressStreet]",
+    "addressCity": "input[data-name=addressCity]",
+    "addressState": "input[data-name=addressState]",
+    "addressPostalCode": "input[data-name=addressPostalCode]",
+    "addressCountry": "input[data-name=addressCountry]",
+    "birthday": "input[data-name=birthday]",
     "description": "textarea[data-name=description]",
 }
 ACCOUNT_INPUT = ".cell[data-name=accounts] input.main-element"
@@ -39,6 +45,12 @@ FIELD_LABELS = {
     "account": "Account",
     "emailAddress": "Email",
     "phoneNumber": "Phone",
+    "addressStreet": "Address: street",
+    "addressCity": "Address: city",
+    "addressState": "Address: state",
+    "addressPostalCode": "Address: postal code",
+    "addressCountry": "Address: country",
+    "birthday": "Birthday",
     "description": "Description",
 }
 
@@ -173,6 +185,9 @@ class EspoCRM:
         await box.click()
         await box.fill("")
         await box.press_sequentially(value, delay=self.type_delay_ms)
+        # Close any suggestion list or date picker without Escape (Escape cancels the form).
+        await box.evaluate("e => e.blur()")
+        await self.page.wait_for_timeout(150)
         return await box.input_value()
 
     async def read_field(self, name: str) -> str | None:
@@ -314,6 +329,12 @@ class EspoCRM:
             "account": body.get("accountName") or "",
             "emailAddress": body.get("emailAddress") or "",
             "phoneNumber": body.get("phoneNumber") or "",
+            "addressStreet": body.get("addressStreet") or "",
+            "addressCity": body.get("addressCity") or "",
+            "addressState": body.get("addressState") or "",
+            "addressPostalCode": body.get("addressPostalCode") or "",
+            "addressCountry": body.get("addressCountry") or "",
+            "birthday": body.get("birthday") or "",
             "description": body.get("description") or "",
         }
 

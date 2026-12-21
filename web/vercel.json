@@ -4,6 +4,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/start.ts": { "maxDuration": 30 }
+    "api/start.ts": {
+      "maxDuration": 180
+    }
   }
 }

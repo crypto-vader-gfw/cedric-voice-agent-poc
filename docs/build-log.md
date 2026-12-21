@@ -47,3 +47,12 @@
 - Live voice e2e (fake-mic Chrome → Vercel → Pipecat Cloud → EspoCRM): happy PASS, correction (Jane→Janet mid-fill) PASS, status question mid-fill PASS ("It is not saved yet"). Video live 9.5–12.5 s after clicking start on a warm-ish agent (37.9 s on the first cold start).
 - Langfuse: conversation / turn / stt / llm / tts and tool.* spans arrive from the cloud bot. `call.outcome` now emitted in cleanup.
 - Web transcript: bot sentences keyed by segment id so repeated updates replace rather than append.
+
+## 2026-12-21 (afternoon) — feedback from live testing
+- Sound: page now attaches the bot's audio track. Video 1280x800, JPEG 82, single 2.5 Mbps Daily layer (Daily only accepts a single custom layer named "low").
+- Sync: each narrated step waits until its line has been heard (SpeechTracker after transport.output()); unchanged values aren't retyped.
+- Scope: in-domain questions (fields, EspoCRM) are answered; out_of_scope only for other tasks; use_sample needs visitor_agreed.
+- All fields: street, city, state, postal code, country, birthday (ISO in state, MM/DD/YYYY on screen) added; sample fills 11 fields; verified by record ID (tests/browser/test_all_fields.py). Address never goes into description.
+- Model: gemini-3.5-flash with thinking off (~1 s to first token; flash-lite 0.5 s, 3.8-flash 1.6-2.6 s). 9/9 scenarios pass.
+- Start-up: cold starts measured at 26-51 s (Pipecat Cloud sessions). The page waited only 60 s and the Vercel function 30 s, which caused failed starts. Now 240 s / 180 s, with a "low-cost, on-demand servers, a minute or two" message.
+- Langfuse: FastAPI/health-check spans filtered out.

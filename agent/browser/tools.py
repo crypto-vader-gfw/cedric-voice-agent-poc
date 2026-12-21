@@ -5,6 +5,8 @@ returns facts plus a fresh state summary, so the model never has to guess.
 from __future__ import annotations
 
 import asyncio
+
+from agent.dates import iso_to_ui, spoken_date, ui_to_iso
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -26,11 +28,29 @@ async def _no_speak(_text: str) -> None:
     return None
 
 
+def _spoken_phone(value: str) -> str:
+    """Read a phone number in groups, e.g. "plus 1, 4 1 5, 5 5 5, 0 1 3 4"."""
+    plus = value.startswith("+")
+    d = "".join(c for c in value if c.isdigit())
+    if plus and d.startswith("1") and len(d) == 11:
+        groups = [d[0], d[1:4], d[4:7], d[7:]]
+    elif len(d) == 10:
+        groups = [d[:3], d[3:6], d[6:]]
+    else:
+        groups = [d[i:i + 3] for i in range(0, len(d), 3)]
+    head = "plus " if plus else ""
+    return head + ", ".join(" ".join(g) for g in groups)
+
+
 def spoken(field: str, value: str) -> str:
     """How a value is read aloud: emails as words, phone digits spaced."""
     if field == "email":
         return value.replace("@", " at ").replace(".", " dot ")
     if field == "phone":
+        return _spoken_phone(value)
+    if field == "birthday":
+        return spoken_date(value)
+    if field == "postal_code":
         return " ".join(value)
     return value
 
@@ -115,7 +135,7 @@ class BrowserTools:
                     return self._result(True, stopped_because="the visitor spoke", typed_now=typed,
                                         still_to_type=self.state.to_type())
                 value = self.state.fields[field].value or ""
-                res = await self._say_while(f"{FIELD_LABELS[field].capitalize()}: {spoken(field, value)}.",
+                res = await self._say_while(f"{FIELD_LABELS[field].capitalize()}: {spoken(field, value).rstrip('.!? ')}.",
                                             self._fill_one(field))
                 if not res.get("ok"):
                     res["typed_now"] = typed
@@ -152,10 +172,14 @@ class BrowserTools:
                                     note="No company with that name exists in this demo CRM. Tell the visitor and ask for another, or leave it empty.")
             return self._result(False, field=field, mismatch=res)
         espo = ESPO_TEXT_FIELDS[field]
-        caption = f"{label.capitalize()}: {f.value}"
-        shown = await self.crm.set_text(espo, f.value or "", caption=caption)
+        # Birthdays are kept as YYYY-MM-DD but typed in the demo's MM/DD/YYYY format.
+        to_page = iso_to_ui if field == "birthday" else (lambda v: v)
+        from_page = ui_to_iso if field == "birthday" else (lambda v: v)
+        typed = to_page(f.value or "")
+        caption = f"{label.capitalize()}: {typed}"
+        shown = from_page(await self.crm.set_text(espo, typed, caption=caption))
         if shown != f.value:
-            shown = await self.crm.set_text(espo, f.value or "", caption=caption)
+            shown = from_page(await self.crm.set_text(espo, typed, caption=caption))
         self.state.mark_typed(field, shown)
         if self.state.fields[field].status == FieldStatus.TYPED:
             return {"ok": True}
@@ -232,8 +256,8 @@ class BrowserTools:
         rec = await self.crm.read_record(record_id)
         if rec is None:
             return self._result(False, error="Saved, but the record could not be read back", record_id=record_id)
-        ours = {"first_name": rec["firstName"], "last_name": rec["lastName"], "account": rec["account"],
-                "email": rec["emailAddress"], "phone": rec["phoneNumber"], "description": rec["description"]}
+        ours = {"account": rec["account"],
+                **{ours_name: rec.get(espo, "") for ours_name, espo in ESPO_TEXT_FIELDS.items()}}
         mismatches = self.state.mark_saved(record_id, ours)
         facts: dict[str, Any] = {"record_id": record_id, "record": {k: v for k, v in ours.items() if v}}
         if note:

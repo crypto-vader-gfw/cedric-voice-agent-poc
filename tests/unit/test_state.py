@@ -1,11 +1,11 @@
-from agent.state import CallState, FieldStatus
+from agent.state import FIELD_ORDER, SAMPLE_CONTACT, CallState, FieldStatus
 
 
 def test_sample_loaded_as_heard():
     s = CallState.with_sample()
     assert s.fields["first_name"].value == "Jane"
     assert s.fields["account"].value == "Stratabiz"
-    assert s.to_type() == ["first_name", "last_name", "account", "email"]
+    assert s.to_type() == [n for n in FIELD_ORDER if n in SAMPLE_CONTACT]
     assert not s.may_claim_saved()
 
 
@@ -31,7 +31,7 @@ def test_may_claim_saved_only_after_full_match():
     for n in s.to_type():
         s.mark_typed(n, s.fields[n].value)
     assert s.all_typed() and not s.may_claim_saved()
-    bad = {"first_name": "Jane", "last_name": "Doe", "account": "", "email": "jane.doe@stratabiz.com"}
+    bad = dict(SAMPLE_CONTACT, account="")
     assert s.mark_saved("abc", bad) == ["account"]
     assert not s.may_claim_saved()
     good = dict(bad, account="Stratabiz")

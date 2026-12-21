@@ -66,4 +66,9 @@ def normalise(field: str, spoken: str) -> tuple[str, bool]:
         return normalise_phone(spoken)
     if field in ("first_name", "last_name"):
         return normalise_name(spoken)
+    if field == "birthday":
+        from agent.dates import normalise_date
+        return normalise_date(spoken)
+    if field == "postal_code":
+        return re.sub(r"\s+", "", spoken.strip().strip(".")).upper(), False
     return spoken.strip(), False

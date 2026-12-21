@@ -31,7 +31,7 @@ class Settings:
     video_fps: int = 10
     video_jpeg_quality: int = 82
     video_bitrate: int = 2_500_000
-    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_model: str = "gemini-3.5-flash"
     call_max_seconds: int = 600
     idle_prompt_seconds: int = 45
     idle_end_seconds: int = 90

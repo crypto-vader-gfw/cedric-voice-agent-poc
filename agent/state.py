@@ -12,13 +12,20 @@ from enum import Enum
 from typing import Any, Literal
 
 # Our field names, in the order they are filled on screen.
-FIELD_ORDER = ("first_name", "last_name", "account", "email", "phone", "description")
+FIELD_ORDER = ("first_name", "last_name", "account", "email", "phone", "street", "city", "state",
+               "postal_code", "country", "birthday", "description")
 FIELD_LABELS = {
     "first_name": "first name",
     "last_name": "last name",
     "account": "company",
     "email": "email",
     "phone": "phone",
+    "street": "street",
+    "city": "city",
+    "state": "state",
+    "postal_code": "postal code",
+    "country": "country",
+    "birthday": "birthday",
     "description": "description",
 }
 # Our names -> EspoCRM text-field names (account is handled separately).
@@ -27,6 +34,12 @@ ESPO_TEXT_FIELDS = {
     "last_name": "lastName",
     "email": "emailAddress",
     "phone": "phoneNumber",
+    "street": "addressStreet",
+    "city": "addressCity",
+    "state": "addressState",
+    "postal_code": "addressPostalCode",
+    "country": "addressCountry",
+    "birthday": "birthday",
     "description": "description",
 }
 REQUIRED = ("first_name", "last_name")
@@ -36,6 +49,14 @@ SAMPLE_CONTACT = {
     "last_name": "Doe",
     "account": "Stratabiz",
     "email": "jane.doe@stratabiz.com",
+    "phone": "+14155550134",
+    "street": "500 Market Street",
+    "city": "San Francisco",
+    "state": "California",
+    "postal_code": "94105",
+    "country": "United States",
+    "birthday": "1990-04-12",
+    "description": "Met at the Stratabiz product launch; interested in a demo.",
 }
 
 

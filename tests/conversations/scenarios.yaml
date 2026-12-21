@@ -93,3 +93,12 @@
     calls_exclude: [out_of_scope]
     agent_mentions_any: ["last name", "company"]
     no_guard_blocks: true
+
+- name: address_goes_in_address_fields
+  turns:
+    - user: "Use Jane Doe, but her address is 12 Baker Street, London, NW1 6XE, United Kingdom, and her birthday is the 3rd of March 1985."
+    - user: "Yes, that's right. Save it."
+  expect:
+    saved: true
+    record: {street: "12 Baker Street", city: "London", postal_code: "NW16XE", country: "United Kingdom", birthday: "1985-03-03", description: "Met at the Stratabiz product launch; interested in a demo."}
+    no_guard_blocks: true

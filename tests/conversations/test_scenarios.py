@@ -3,6 +3,8 @@
 from pathlib import Path
 
 import pytest
+
+from agent.state import ESPO_TEXT_FIELDS
 import yaml
 
 from agent.config import load_settings
@@ -36,8 +38,7 @@ def _check(expect: dict, call: TextCall, record: dict | None):
         assert call.state.may_claim_saved() == expect["saved"], "saved mismatch" + dump
     if "record" in expect:
         assert record, "no record read back" + dump
-        ours = {"first_name": record["firstName"], "last_name": record["lastName"], "account": record["account"],
-                "email": record["emailAddress"], "phone": record["phoneNumber"]}
+        ours = {"account": record["account"], **{n: record.get(e, "") for n, e in ESPO_TEXT_FIELDS.items()}}
         for k, v in expect["record"].items():
             assert ours[k].casefold() == v.casefold(), f"record {k}={ours[k]!r}, expected {v!r}" + dump
     for fn in expect.get("calls_include", []):

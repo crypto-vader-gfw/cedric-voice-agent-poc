@@ -1,7 +1,7 @@
 import pytest
 
 from agent.claim_guard import REPLACEMENT, guard_text
-from agent.state import CallState
+from agent.state import SAMPLE_CONTACT, CallState
 
 
 @pytest.fixture
@@ -12,7 +12,7 @@ def unsaved():
 @pytest.fixture
 def saved():
     s = CallState.with_sample()
-    s.mark_saved("x1", {"first_name": "Jane", "last_name": "Doe", "account": "Stratabiz", "email": "jane.doe@stratabiz.com"})
+    s.mark_saved("x1", dict(SAMPLE_CONTACT))
     return s
 
 

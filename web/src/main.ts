@@ -151,7 +151,8 @@ function handleServerMessage(data: any) {
 async function start(withMic: boolean) {
   setState("connecting");
   setStatus("Connecting");
-  $("placeholder-text").textContent = "Starting Cedric and its browser… this can take a few seconds.";
+  $("placeholder-text").textContent =
+    "This demo runs on low-cost, on-demand servers, so starting Cedric and its browser can take a minute or two. Thanks for waiting.";
   micOn = withMic;
   textForm.hidden = withMic;
   $("mic-btn").classList.toggle("on", !withMic);
@@ -199,11 +200,12 @@ async function start(withMic: boolean) {
     await client.startBotAndConnect({
       endpoint: START_URL,
       requestData: { createDailyRoom: true },
-      timeout: 60_000,
+      timeout: 240_000, // cold starts on on-demand servers can take a minute or two
     });
   } catch (e: any) {
     const busy = String(e?.status ?? e?.message ?? "").includes("429");
-    endCall(busy ? "Cedric is busy with other visitors. Please try again in a minute." : "Couldn't start the call. Please try again.");
+    endCall(busy ? "Cedric is busy with other visitors. Please try again in a minute."
+      : "Cedric's server took too long to wake up. Please try again; the second start is usually much faster.");
   }
 }
 
