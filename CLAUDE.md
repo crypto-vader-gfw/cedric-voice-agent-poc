@@ -12,9 +12,16 @@ Read first: `docs/04-spec.md` (the build spec), `docs/02-workflow-description.md
 - Layer 4 e2e (Daily + fake-mic Chrome): `uv run python tests/e2e/run.py <scenario>`
 - Local bot: `uv run bot.py -t daily`
 
+## Branches and review (strict)
+- `main` is the reviewed, submitted version. `develop` is the integration branch. Both are protected on GitHub: no direct pushes, no force-pushes, changes only by pull request.
+- Every change starts on a feature branch off `develop` (`feat/…`, `fix/…`, `chore/…`, `docs/…`) and goes to `develop` by pull request.
+- Before merging into `develop`: run the test layers the change touches, then have a separate review agent review the PR diff and post its findings on the PR. Fix what it finds; merge only when the review is clean and the tests pass.
+- `develop` → `main` needs the owner's review. Open the PR if asked, but never merge into `main`, and never push to `main`.
+- Never rewrite `main` or `develop` history.
+
 ## Rules
 - Never print or commit `.env` values; check keys by name only. `.env`, `.env.example`, `docs/Samples/` stay out of git (public repo).
-- Commits as the repo-local author `waynec`; one commit per passing milestone gate.
+- Commits as the repo-local author `waynec`.
 - Cost guards: layers 1–3 never call ElevenLabs or Pipecat Cloud. Pipecat Cloud has a $20 cap (agent-3x, $0.03/min); deployed runs only at M5/M6.
 - One headless Chrome at a time (low-memory machine); use installed Chrome (`channel="chrome"`) locally, never download Chromium here.
 - Test contacts are named `Testcedric <random>`; the shared demo is full of other people's records, so verify by record ID, never by name.
