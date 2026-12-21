@@ -14,7 +14,7 @@ from typing import Any
 from loguru import logger
 
 from agent.browser.espocrm import BrowserActionError, EspoCRM
-from agent.state import ESPO_TEXT_FIELDS, FIELD_LABELS, CallState, FieldStatus
+from agent.state import ESPO_TEXT_FIELDS, FIELD_LABELS, TITLE_OPTIONS, CallState, FieldStatus
 
 Notify = Callable[[str, dict[str, Any]], Awaitable[None]]
 Speak = Callable[[str], Awaitable[None]]
@@ -159,6 +159,13 @@ class BrowserTools:
     async def _fill_one(self, field: str) -> dict[str, Any]:
         f = self.state.fields[field]
         label = FIELD_LABELS[field]
+        if field == "title":
+            if f.value not in TITLE_OPTIONS:
+                return self._result(False, field=field, note=f"EspoCRM only offers {', '.join(TITLE_OPTIONS)}. Ask which one.")
+            self.state.mark_typed(field, await self.crm.set_salutation(f.value))
+            if self.state.fields[field].status == FieldStatus.TYPED:
+                return {"ok": True}
+            return self._result(False, field=field, note="The title didn't take.")
         if field == "account":
             res = await self.crm.set_account(f.value or "")
             if res["status"] == "selected":
@@ -256,7 +263,7 @@ class BrowserTools:
         rec = await self.crm.read_record(record_id)
         if rec is None:
             return self._result(False, error="Saved, but the record could not be read back", record_id=record_id)
-        ours = {"account": rec["account"],
+        ours = {"account": rec["account"], "title": rec["salutationName"],
                 **{ours_name: rec.get(espo, "") for ours_name, espo in ESPO_TEXT_FIELDS.items()}}
         mismatches = self.state.mark_saved(record_id, ours)
         facts: dict[str, Any] = {"record_id": record_id, "record": {k: v for k, v in ours.items() if v}}

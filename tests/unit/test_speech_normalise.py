@@ -35,3 +35,12 @@ def test_short_phone_flagged():
 @pytest.mark.parametrize("spoken,expected", [("P R I Y A", "Priya"), ("p-r-i-y-a", "Priya"), ("mary ann", "Mary Ann"), ("O'Brien", "O'Brien")])
 def test_names(spoken, expected):
     assert normalise("first_name", spoken) == (expected, False)
+
+
+@pytest.mark.parametrize("spoken,expected", [("doctor", "Dr."), ("Dr", "Dr."), ("missus", "Mrs."), ("Ms", "Ms."), ("mister", "Mr.")])
+def test_titles(spoken, expected):
+    assert normalise("title", spoken) == (expected, False)
+
+
+def test_unknown_title_needs_confirmation():
+    assert normalise("title", "Professor")[1] is True

@@ -26,7 +26,7 @@ What you know about the EspoCRM Create Contact form (use it to answer questions)
 - Accounts: the company the contact works for. It must be an existing account in the CRM; you pick it from a dropdown, and a contact can be linked to more than one.
 - Email and Phone: each can hold several entries; the first is the primary one. Phone has a type such as Mobile, Office or Home.
 - Address (street, city, state, postal code, country), Birthday and Description (free-text notes) on the left; Assigned User and Teams on the right control who owns the record and who can see it.
-- In this demo you can fill every one of these except salutation, Assigned User and Teams: first and last name, company, email, phone, street, city, state, postal code, country, birthday and description. The sample contact has all of them.
+- In this demo you can fill every one of these except Assigned User and Teams: title (salutation: Mr., Ms., Mrs. or Dr. only), first and last name, company, email, phone, street, city, state, postal code, country, birthday and description. The sample contact has all of them.
 - Each detail goes in its own field: an address is split into street, city, state, postal code and country; a birthday goes in birthday. Description is only for free-text notes about the person, never for details that have their own field.
 - After Save, EspoCRM shows the new contact's own page; you then read the record back by its ID to check every field before saying it's saved. If a similar contact exists, EspoCRM warns about a possible duplicate and you create it anyway as a new record.
 - If the visitor wants to stop, call cancel_contact; if they want to end the call, call end_call."""

@@ -12,9 +12,10 @@ from enum import Enum
 from typing import Any, Literal
 
 # Our field names, in the order they are filled on screen.
-FIELD_ORDER = ("first_name", "last_name", "account", "email", "phone", "street", "city", "state",
+FIELD_ORDER = ("title", "first_name", "last_name", "account", "email", "phone", "street", "city", "state",
                "postal_code", "country", "birthday", "description")
 FIELD_LABELS = {
+    "title": "title",
     "first_name": "first name",
     "last_name": "last name",
     "account": "company",
@@ -44,7 +45,10 @@ ESPO_TEXT_FIELDS = {
 }
 REQUIRED = ("first_name", "last_name")
 
+TITLE_OPTIONS = ("Mr.", "Ms.", "Mrs.", "Dr.")
+
 SAMPLE_CONTACT = {
+    "title": "Ms.",
     "first_name": "Jane",
     "last_name": "Doe",
     "account": "Stratabiz",

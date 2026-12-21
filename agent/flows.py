@@ -110,6 +110,9 @@ class CedricFlow:
             self.state.set_value(field, value or None)
             if field in ("first_name", "last_name"):
                 self._refresh_sample_email()
+                title = self.state.fields["title"]
+                if title.source == "sample" and title.value:
+                    self.state.set_value("title", None, source="sample")  # don't assume a new person's title
             self.tools.state.record("set_field", {"field": field, "value": raw}, {"ok": True, "value": value})
             result = {
                 "ok": True, "field": field, "value": value or None,
@@ -125,7 +128,7 @@ class CedricFlow:
             description="Record a contact detail the visitor gave or changed. Use an empty value to clear a field.",
             properties={
                 "field": {"type": "string", "enum": FIELD_ENUM},
-                "value": {"type": "string", "description": "The value as said; emails and phones may be spoken forms. Birthday as YYYY-MM-DD. Each address part goes in its own field (street, city, state, postal_code, country); never put an address, phone or birthday in description."},
+                "value": {"type": "string", "description": "The value as said; emails and phones may be spoken forms. Birthday as YYYY-MM-DD. Title is one of Mr., Ms., Mrs., Dr. Each address part goes in its own field (street, city, state, postal_code, country); never put an address, phone or birthday in description."},
             },
             required=["field", "value"], handler=handler,
         )

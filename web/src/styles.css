@@ -209,3 +209,9 @@ body {
 .wave span { background: linear-gradient(180deg, #2cc5a8, #0b5f58); }
 
 .placeholder p { max-width: 380px; margin: 0 auto; line-height: 1.5; }
+
+/* Credit line */
+body { grid-template-rows: auto 1fr auto auto; }
+.controls { padding-bottom: 8px; }
+.credit { text-align: center; font-size: 12px; color: var(--faint); padding: 0 0 14px; letter-spacing: .01em; }
+@media (max-width: 900px) { .credit { padding-bottom: 10px; } }

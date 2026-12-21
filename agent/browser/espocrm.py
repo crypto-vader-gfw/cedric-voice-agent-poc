@@ -194,6 +194,17 @@ class EspoCRM:
         loc = self.page.locator(TEXT_FIELDS[name])
         return await loc.input_value() if await loc.count() else None
 
+    async def set_salutation(self, value: str) -> str:
+        """Pick a title (Mr., Ms., Mrs., Dr.) from the salutation dropdown; return what it shows."""
+        cell = ".cell[data-name=name] .selectize-control"
+        await self.point_at(cell, f"Title: {value}")
+        await self.page.locator(f"{cell} .selectize-input").click()
+        option = self.page.locator(f"{cell} .selectize-dropdown .option[data-value='{value}']")
+        await option.wait_for(timeout=self.timeout_ms)
+        await option.click()
+        await self.page.wait_for_timeout(150)
+        return await self.page.locator("select[data-name=salutationName]").evaluate("e => e.value")
+
     async def clear_accounts(self) -> None:
         cell = self.page.locator(ACCOUNT_CELL)
         for _ in range(5):
@@ -324,6 +335,7 @@ class EspoCRM:
             return None
         return {
             "id": body.get("id"),
+            "salutationName": body.get("salutationName") or "",
             "firstName": body.get("firstName") or "",
             "lastName": body.get("lastName") or "",
             "account": body.get("accountName") or "",

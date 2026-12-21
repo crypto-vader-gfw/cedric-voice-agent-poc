@@ -102,3 +102,12 @@
     saved: true
     record: {street: "12 Baker Street", city: "London", postal_code: "NW16XE", country: "United Kingdom", birthday: "1985-03-03", description: "Met at the Stratabiz product launch; interested in a demo."}
     no_guard_blocks: true
+
+- name: title_changed
+  turns:
+    - user: "Use the sample, but make her Doctor Jane Doe."
+    - user: "Yes, save it."
+  expect:
+    saved: true
+    record: {title: "Dr.", first_name: "Jane", last_name: "Doe"}
+    no_guard_blocks: true

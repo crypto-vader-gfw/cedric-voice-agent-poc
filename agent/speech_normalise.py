@@ -59,7 +59,19 @@ def normalise_name(spoken: str) -> tuple[str, bool]:
     return s, not bool(re.match(r"^[A-Za-zÀ-ÿ' \-]+$", s))
 
 
+_TITLES = {"mr": "Mr.", "mister": "Mr.", "ms": "Ms.", "miz": "Ms.", "miss": "Ms.", "mrs": "Mrs.",
+           "missus": "Mrs.", "misses": "Mrs.", "dr": "Dr.", "doctor": "Dr."}
+
+
+def normalise_title(spoken: str) -> tuple[str, bool]:
+    """EspoCRM offers Mr., Ms., Mrs. and Dr. only."""
+    key = re.sub(r"[^a-z]", "", spoken.lower())
+    return (_TITLES[key], False) if key in _TITLES else (spoken.strip(), True)
+
+
 def normalise(field: str, spoken: str) -> tuple[str, bool]:
+    if field == "title":
+        return normalise_title(spoken)
     if field == "email":
         return normalise_email(spoken)
     if field == "phone":
