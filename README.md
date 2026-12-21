@@ -81,6 +81,14 @@ uv run bot.py -t daily  # starts the bot against a Daily room
 cd web && npm install && npm run dev
 ```
 
+This is the fast development loop: no deploy and no cold start. The local bot joins its room in about 4 seconds, and its logs stream live in the first terminal. Video quality is lower locally: it is encoded on your machine and sent over your own upload, so judge video quality on the deployed site.
+
+1. **Terminal 1:** `uv run bot.py -t daily` starts the Pipecat runner on `localhost:7860`.
+2. **Terminal 2:** `cd web && npm run dev`, then open `http://localhost:5173` and press Start.
+3. Vite proxies the page's `/api/start` to the runner. The runner creates a Daily room, starts the bot in it, and the page joins.
+4. Restart terminal 1 after a bot change; the page reloads by itself.
+5. Deploy only once a change works locally, then run one live check against the deployed site.
+
 The bot reads these variables from `.env`. Only the names are listed here:
 
 - **Required:** `GOOGLE_API_KEY`, `DEEPGRAM_API_KEY`, `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `DAILY_API_KEY`.

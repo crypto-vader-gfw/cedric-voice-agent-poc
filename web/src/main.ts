@@ -252,7 +252,9 @@ async function start(withMic: boolean) {
   try {
     await client.startBotAndConnect({
       endpoint: START_URL,
-      requestData: { createDailyRoom: true },
+      // The local Pipecat runner needs "transport" (it defaults to WebRTC); the deployed Vercel
+      // function ignores this body and builds its own Pipecat Cloud request.
+      requestData: { createDailyRoom: true, transport: "daily" },
       timeout: 240_000, // cold starts on on-demand servers can take a minute or two
     });
   } catch (e: any) {
