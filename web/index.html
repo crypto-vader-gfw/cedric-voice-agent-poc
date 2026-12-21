@@ -53,8 +53,13 @@
               <p class="fine">Calls last up to 10 minutes. The window is view-only.</p>
             </div>
             <div class="placeholder" id="placeholder" hidden>
-              <div class="loader"><span></span><span></span><span></span><span></span></div>
-              <p id="placeholder-text">Starting the browser…</p>
+              <div class="loader" id="loader"><span></span><span></span><span></span><span></span></div>
+              <p class="ph-title" id="placeholder-title">Connecting…</p>
+              <div class="progress" id="progress" hidden>
+                <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+                <span class="progress-pct" id="progress-pct">0%</span>
+              </div>
+              <p class="ph-note" id="placeholder-text"></p>
             </div>
             <div class="ended" id="ended" hidden>
               <h2>Thanks for trying Cedric</h2>

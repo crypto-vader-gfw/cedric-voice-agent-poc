@@ -66,7 +66,7 @@ async def main(name: str, url: str, headed: bool):
         page = await browser.new_page(viewport={"width": 1440, "height": 860})
         await page.goto(url)
         await page.click("#start-btn")
-        await page.wait_for_selector("#bot-video.live", timeout=60_000)
+        await page.wait_for_selector("#bot-video.live", timeout=150_000)
         print(f"video live after {time.time() - started:.1f}s")
         deadline = time.time() + total
         sound = {"tracks": 0, "playing": False}

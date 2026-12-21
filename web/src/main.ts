@@ -39,6 +39,47 @@ function setState(s: State) {
   controls.setAttribute("aria-disabled", String(s !== "incall" && s !== "connecting"));
 }
 
+// ---- start-up progress: 0-100% over ~120 s, jumps to 100% when the browser video is live ----
+const POLITE = "Thanks for your patience: this demo runs on low-cost, on-demand servers, so the first start can take a minute or two.";
+let progressTimer = 0;
+let progressPct = 0;
+function setProgress(pct: number) {
+  progressPct = Math.max(0, Math.min(100, pct));
+  $("progress-fill").style.width = `${progressPct}%`;
+  $("progress-pct").textContent = `${Math.floor(progressPct)}%`;
+}
+function startupTitle(text: string) {
+  $("placeholder-title").textContent = text;
+}
+function beginProgress() {
+  if (progressTimer) return;
+  $("loader").hidden = true;
+  $("progress").hidden = false;
+  $("progress").classList.remove("done");
+  setProgress(0);
+  progressTimer = window.setInterval(() => {
+    // 100/120 % per second; hold at 99% until the session is really up.
+    setProgress(Math.min(99, progressPct + 100 / 120));
+    if (progressPct >= 99) startupTitle("Almost there…");
+  }, 1000);
+}
+function finishProgress(): Promise<void> {
+  window.clearInterval(progressTimer);
+  progressTimer = 0;
+  if ($("progress").hidden) return Promise.resolve();
+  $("progress").classList.add("done");
+  setProgress(100);
+  startupTitle("Connected");
+  return new Promise((r) => setTimeout(r, 450));
+}
+function resetProgress() {
+  window.clearInterval(progressTimer);
+  progressTimer = 0;
+  $("progress").hidden = true;
+  $("loader").hidden = false;
+  setProgress(0);
+}
+
 function setStatus(text: string) {
   statusEl.textContent = text;
 }
@@ -121,10 +162,11 @@ function attachAudio(track: MediaStreamTrack) {
 }
 document.addEventListener("click", () => { if (audio.srcObject && audio.paused) audio.play().catch(() => undefined); });
 
-function attachVideo(track: MediaStreamTrack) {
+async function attachVideo(track: MediaStreamTrack) {
   video.srcObject = new MediaStream([track]);
-  video.classList.add("live");
   video.play().catch(() => undefined);
+  await finishProgress();
+  video.classList.add("live");
   $("placeholder").hidden = true;
 }
 
@@ -137,7 +179,7 @@ function handleServerMessage(data: any) {
       break;
     case "browser_ready":
       browserReady = true;
-      $("placeholder-text").textContent = "Starting the browser…";
+      startupTitle("Opening the CRM in Cedric's browser…");
       break;
     case "chips":
       setChips(data.chips ?? []);
@@ -151,10 +193,11 @@ function handleServerMessage(data: any) {
 async function start(withMic: boolean) {
   setState("connecting");
   setStatus("Connecting");
-  $("placeholder-text").textContent =
-    "This demo runs on low-cost, on-demand servers, so starting Cedric and its browser can take a minute or two. Thanks for waiting.";
+  resetProgress();
+  startupTitle("Connecting…");
+  $("placeholder-text").textContent = POLITE;
   micOn = withMic;
-  textForm.hidden = withMic;
+  textForm.hidden = false; // typing is always available alongside the mic
   $("mic-btn").classList.toggle("on", !withMic);
 
   if (MOCK) return mockCall();
@@ -163,13 +206,20 @@ async function start(withMic: boolean) {
     transport: new DailyTransport(),
     enableMic: withMic,
     enableCam: false,
+    // Cold starts on Pipecat Cloud take 20-55 s; the default 30 s wait for the bot made first starts fail.
+    connectionTimeoutMs: 150_000,
     callbacks: {
+      onConnected: () => {
+        startupTitle("Connected. Starting the session, this may take a while…");
+        beginProgress();
+      },
       onTrackStarted: (track, participant) => {
         if (participant?.local) return;
         if (track.kind === "video") attachVideo(track);
         else if (track.kind === "audio") attachAudio(track);
       },
       onBotReady: () => {
+        if (!video.classList.contains("live")) startupTitle("Session started. Opening Cedric's browser…");
         setState("incall");
         setStatus("Listening");
         startTimer();
@@ -205,12 +255,13 @@ async function start(withMic: boolean) {
   } catch (e: any) {
     const busy = String(e?.status ?? e?.message ?? "").includes("429");
     endCall(busy ? "Cedric is busy with other visitors. Please try again in a minute."
-      : "Cedric's server took too long to wake up. Please try again; the second start is usually much faster.");
+      : "Sorry, Cedric's server took too long to wake up. Please try again; a second start is usually much faster.");
   }
 }
 
 function endCall(reason: string) {
   window.clearInterval(timerHandle);
+  resetProgress();
   client?.disconnect().catch(() => undefined);
   client = null;
   video.classList.remove("live");
@@ -256,8 +307,8 @@ $("mic-btn").onclick = () => {
   if (!micOn) textForm.hidden = false;
 };
 $("kbd-btn").onclick = () => {
-  textForm.hidden = !textForm.hidden;
-  if (!textForm.hidden) textBox.focus();
+  textForm.hidden = false;
+  textBox.focus();
 };
 $("pause-btn").onclick = () => {
   paused = !paused;
@@ -293,6 +344,13 @@ setState("precall");
 async function mockCall() {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   await wait(400);
+  // ?mock=<seconds> acts out a slow start so the progress bar can be reviewed.
+  const slow = Number(new URLSearchParams(location.search).get("mock")) || 0;
+  if (slow) {
+    startupTitle("Connected. Starting the session, this may take a while…");
+    beginProgress();
+    await wait(slow * 1000);
+  }
   setState("incall");
   setStatus("Speaking");
   startTimer();

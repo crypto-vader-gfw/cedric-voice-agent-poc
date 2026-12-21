@@ -9,11 +9,22 @@ model round-trip less); verify_record stays available for status questions.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from pipecat.flows import FlowManager, FlowsFunctionSchema, NodeConfig
 
 from agent import prompts
+
+CHIPS: dict[str, list[str]] = {
+    "greet": ["Go ahead", "Use my own details", "What fields are there?"],
+    "collect": ["Go ahead"],
+    "fill": ["Wait", "What have you done so far?"],
+    "review": ["Save it", "Change the email", "Cancel"],
+    "done": ["Add another contact", "That's all, thanks"],
+    "cancelled": ["Use the sample", "Finish"],
+    "end": [],
+}
 from agent.browser.tools import BrowserTools
 from agent.speech_normalise import normalise
 from agent.state import FIELD_LABELS, FIELD_ORDER, SAMPLE_CONTACT, CallState, FieldStatus
@@ -30,6 +41,11 @@ class CedricFlow:
     # ---- node builders -------------------------------------------------
     def _node(self, name: str, task: str, functions: list[FlowsFunctionSchema], **extra: Any) -> NodeConfig:
         self.state.step = name
+        # Quick replies the page shows as tappable chips for this step.
+        try:
+            asyncio.get_running_loop().create_task(self.tools.notify("chips", {"chips": CHIPS.get(name, [])}))
+        except RuntimeError:
+            pass  # no running loop (unit tests)
         content = f"{task}\n\nCurrent state: {self.state.summary()}"
         return NodeConfig(
             name=name,
