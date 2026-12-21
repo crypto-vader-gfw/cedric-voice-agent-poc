@@ -162,12 +162,59 @@ function attachAudio(track: MediaStreamTrack) {
 }
 document.addEventListener("click", () => { if (audio.srcObject && audio.paused) audio.play().catch(() => undefined); });
 
+// Cedric's browser video. It normally arrives with the "track started" event, but on some
+// first loads that event never reached the page (audio played, the screen stayed blank), so a
+// watchdog also looks the track up directly until the video is live.
+let videoTrackId = "";
+let startClickedAt = 0;
+let browserReadyAt = 0;
+let videoWatchdog = 0;
+let videoWarned = false;
+const VIDEO_GRACE_MS = 15_000;
+
 async function attachVideo(track: MediaStreamTrack) {
+  if (track.id === videoTrackId) return; // event and watchdog can both find the same track
+  videoTrackId = track.id;
   video.srcObject = new MediaStream([track]);
   video.play().catch(() => undefined);
   await finishProgress();
   video.classList.add("live");
   $("placeholder").hidden = true;
+  stopVideoWatchdog();
+  reportVideo("live");
+}
+
+function startVideoWatchdog() {
+  stopVideoWatchdog();
+  videoWatchdog = window.setInterval(() => {
+    if (!client || video.classList.contains("live")) return stopVideoWatchdog();
+    const track = client.tracks()?.bot?.video;
+    if (track && track.readyState === "live") {
+      attachVideo(track);
+    } else if (browserReadyAt && !videoWarned && Date.now() - browserReadyAt > VIDEO_GRACE_MS) {
+      videoWarned = true;
+      addLine("note", "Cedric's browser video hasn't arrived. If the screen stays blank, press End and start again; a second start usually works.");
+      reportVideo("missing");
+    }
+  }, 1000);
+}
+
+function stopVideoWatchdog() {
+  window.clearInterval(videoWatchdog);
+  videoWatchdog = 0;
+}
+
+// Tells the bot how the video start went, so its logs show page-side problems too.
+function reportVideo(status: "live" | "missing") {
+  try {
+    client?.sendClientMessage("video_status", {
+      status,
+      seconds_since_start: Math.round((Date.now() - startClickedAt) / 1000),
+      browser: navigator.userAgent,
+    });
+  } catch {
+    // Not connected far enough to send messages; nothing else to do.
+  }
 }
 
 function handleServerMessage(data: any) {
@@ -182,6 +229,7 @@ function handleServerMessage(data: any) {
       break;
     case "browser_ready":
       browserReady = true;
+      browserReadyAt = Date.now();
       startupTitle("Opening the CRM in Cedric's browser…");
       break;
     case "chips":
@@ -200,6 +248,10 @@ async function start(withMic: boolean) {
   startupTitle("Connecting…");
   $("placeholder-text").textContent = POLITE;
   micOn = withMic;
+  startClickedAt = Date.now();
+  browserReadyAt = 0;
+  videoTrackId = "";
+  videoWarned = false;
   textForm.hidden = false; // typing is always available alongside the mic
   $("mic-btn").classList.toggle("on", !withMic);
 
@@ -249,6 +301,7 @@ async function start(withMic: boolean) {
     },
   });
 
+  startVideoWatchdog();
   try {
     await client.startBotAndConnect({
       endpoint: START_URL,
@@ -269,6 +322,8 @@ function endCall(reason: string) {
   resetProgress();
   client?.disconnect().catch(() => undefined);
   client = null;
+  stopVideoWatchdog();
+  videoTrackId = "";
   video.classList.remove("live");
   video.srcObject = null;
   audio.srcObject = null;

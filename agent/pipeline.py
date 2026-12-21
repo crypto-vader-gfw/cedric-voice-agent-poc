@@ -190,6 +190,11 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
             await notify("status", {"status": "idle"})
         elif kind == "end":
             await end_call("visitor_ended")
+        elif kind == "video_status":
+            # The page reports whether Cedric's browser video reached it (and how long it took).
+            data = getattr(message, "data", None) or (message.get("data") if isinstance(message, dict) else None) or {}
+            logger.info(f"call {call_id} page video {data.get('status')} after {data.get('seconds_since_start')}s "
+                        f"({str(data.get('browser', ''))[:120]})")
 
     async def call_timer():
         await asyncio.sleep(max(0, s.call_max_seconds - 30))
@@ -210,6 +215,7 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
                          reason=end_reason["reason"], record_ids=",".join(saved),
                          actions=len(state.history), guard_blocks=len(guard.blocked))
         if cast := crm_holder.get("cast"):
+            logger.info(f"call {call_id} video frames: {cast.received} from Chrome, {cast.pushed} sent")
             await cast.stop()
         browser_task.cancel()
         await backend.close()
