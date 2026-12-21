@@ -100,7 +100,6 @@ class CallState:
     fields: dict[str, Field] = field(default_factory=lambda: {n: Field() for n in FIELD_ORDER})
     ownership_explained: bool = False  # Assigned User / Teams shown once per call
     record_id: str | None = None
-    save_confirmed: bool = False  # visitor said yes to saving
     paused: bool = False
     interrupted: bool = False  # set when the visitor starts speaking; browser loops stop between fields
     history: list[ActionRecord] = field(default_factory=list)
@@ -108,7 +107,7 @@ class CallState:
 
     # ---- construction ------------------------------------------------
     @classmethod
-    def with_sample(cls) -> "CallState":
+    def with_sample(cls) -> CallState:
         s = cls()
         s.load_sample()
         return s
@@ -131,10 +130,16 @@ class CallState:
             return f
         f.value = value
         f.source = source
-        if f.status in (FieldStatus.TYPED, FieldStatus.MISMATCH, FieldStatus.HEARD, FieldStatus.EMPTY):
-            f.status = FieldStatus.HEARD
-        self.save_confirmed = False
+        # Any new value is unverified, whatever the field's status was, SAVED included:
+        # otherwise may_claim_saved() could approve a value that never reached the record.
+        f.status = FieldStatus.HEARD
         return f
+
+    def form_cleared(self) -> None:
+        """The form on screen is empty again (opened fresh or cancelled): retype what we know."""
+        for f in self.fields.values():
+            if f.status in (FieldStatus.TYPED, FieldStatus.MISMATCH):
+                f.status = FieldStatus.HEARD
 
     def mark_typed(self, name: str, page_value: str) -> None:
         f = self.fields[name]
@@ -162,7 +167,6 @@ class CallState:
         if self.record_id:
             self.saved_contacts.append({"id": self.record_id, **self.values()})
         self.record_id = None
-        self.save_confirmed = False
         self.load_sample()
 
     def record(self, action: str, args: dict[str, Any], result: dict[str, Any]) -> None:

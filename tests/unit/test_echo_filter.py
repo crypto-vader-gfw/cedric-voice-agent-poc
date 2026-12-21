@@ -1,9 +1,15 @@
 """Echo detection, using the transcripts from a real call where Cedric heard himself."""
 
+import asyncio
+import time as _time
+from unittest import mock
+
 import pytest
+from pipecat.frames.frames import TranscriptionFrame
+from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
 from agent.claim_guard import is_machine_text
-from agent.echo_filter import looks_like_echo
+from agent.echo_filter import EchoFilter, looks_like_echo
 
 BOT = ("Hi, I'm Cedric, and I'll show you how to add a contact in EspoCRM by completing the form on the left "
        "while I explain each step. I can use a sample person like Jane Doe from Stratabiz, unless you'd like "
@@ -29,14 +35,6 @@ def test_machine_text_detected():
     assert not is_machine_text("Let's fill in the form.")
 
 
-import asyncio
-import time as _time
-
-from pipecat.frames.frames import TranscriptionFrame
-from pipecat.processors.frame_processor import FrameDirection
-
-from agent.echo_filter import EchoFilter
-
 
 class _Voice:
     def __init__(self, starts, speaking, said):
@@ -47,6 +45,7 @@ class _Voice:
 
 
 def _run(voice, text):
+    """Feed one final transcript through the filter; return what it pushes on."""
     f = EchoFilter(voice)
     out = []
 
@@ -55,17 +54,11 @@ def _run(voice, text):
     f.push_frame = push
 
     async def go():
-        await EchoFilter.process_frame.__wrapped__(f, TranscriptionFrame(text, "u", "t"), FrameDirection.DOWNSTREAM) \
-            if hasattr(EchoFilter.process_frame, "__wrapped__") else await _call(f, text)
+        # Skip the base class's start-up bookkeeping; only the filter's own logic is under test.
+        with mock.patch.object(FrameProcessor, "process_frame", new=mock.AsyncMock()):
+            await f.process_frame(TranscriptionFrame(text, "u", "t"), FrameDirection.DOWNSTREAM)
     asyncio.run(go())
     return out
-
-
-async def _call(f, text):
-    from unittest import mock
-    from pipecat.processors.frame_processor import FrameProcessor
-    with mock.patch.object(FrameProcessor, "process_frame", new=mock.AsyncMock()):  # skip base bookkeeping
-        await f.process_frame(TranscriptionFrame(text, "u", "t"), FrameDirection.DOWNSTREAM)
 
 
 def test_greeting_speech_never_reaches_page_or_llm():

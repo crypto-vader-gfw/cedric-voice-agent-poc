@@ -43,7 +43,7 @@ from agent.state import CallState
 logger.remove()
 logger.add(sys.stderr, level="WARNING")
 
-TOOL_NAMES = ("fill_form", "open_create_form", "fill_field", "read_form", "save_contact", "verify_record", "cancel_contact", "read_screen")
+TOOL_NAMES = ("fill_form", "read_form", "save_contact", "cancel_contact", "read_screen")
 
 
 @dataclass
@@ -163,7 +163,7 @@ class TextCall:
         for name in TOOL_NAMES:
             setattr(self.tools, name, make(getattr(self.tools, name), name))
         # "field_typed": fires after each single field lands on screen (mid fill_form).
-        setattr(self.tools, "_fill_one", make(self.tools._fill_one, "field_typed"))
+        self.tools._fill_one = make(self.tools._fill_one, "field_typed")
 
     async def wait_idle(self, quiet: float = 2.0, timeout: float = 120.0):
         start = time.monotonic()

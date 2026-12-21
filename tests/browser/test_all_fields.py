@@ -33,6 +33,10 @@ async def test_second_email_and_phone_saved(espo, last_name):
     res = await tools.fill_form()
     assert res["ok"] and res.get("all_typed"), res
     assert state.ownership_explained
+    page = (await tools.read_form())["page"]  # what "what have you done so far?" sees
+    assert page["title"] == "Ms." and page["city"] == "San Francisco", page
+    assert page["email_2"] == "jane@janedoe.dev", page
+    assert page["phone_type"] == "Office" and page["phone_2_type"] == "Home", page
     res = await tools.save_contact()
     assert res.get("verified") is True, res
     assert res["record"]["email_2"] == "jane@janedoe.dev"

@@ -61,3 +61,24 @@ def test_setting_same_value_on_screen_does_not_retype():
     assert "first_name" not in st.to_type()
     st.set_value("first_name", "Janet")
     assert "first_name" in st.to_type()
+
+
+def test_changing_a_saved_field_withdraws_the_saved_claim():
+    s = CallState.with_sample()
+    for n in s.to_type():
+        s.mark_typed(n, s.fields[n].value)
+    assert s.mark_saved("abc", dict(SAMPLE_CONTACT)) == []
+    assert s.may_claim_saved()
+    s.set_value("first_name", "Janet")  # a change after saving has not reached the record
+    assert s.fields["first_name"].status == FieldStatus.HEARD
+    assert not s.may_claim_saved()
+
+
+def test_form_cleared_retypes_only_what_was_on_screen():
+    s = CallState.with_sample()
+    s.mark_typed("first_name", "Jane")
+    s.mark_typed("email", "wrong@x.com")
+    s.form_cleared()
+    assert s.fields["first_name"].status == FieldStatus.HEARD
+    assert s.fields["email"].status == FieldStatus.HEARD
+    assert s.fields["email_2"].status == FieldStatus.EMPTY

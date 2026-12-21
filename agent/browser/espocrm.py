@@ -69,6 +69,11 @@ _READ_FORM_JS = """(fields) => {
   const cell = document.querySelector('.cell[data-name=accounts]');
   out.accounts = cell ? [...cell.querySelectorAll('.link-container .link-item, .link-container > div')]
       .map(e => e.innerText.replace(/\\u00a0/g, ' ').trim()).filter(Boolean) : [];
+  out.salutationName = val('select[data-name=salutationName]');
+  const all = s => [...document.querySelectorAll(s)].map(e => e.value);
+  out.emails = all('.cell[data-name=emailAddress] input.email-address');
+  out.phones = all('.cell[data-name=phoneNumber] input.phone-number');
+  out.phoneTypes = all('.cell[data-name=phoneNumber] select[data-property-type=type]');
   out.errors = [...document.querySelectorAll('.cell.has-error')].map(c => c.dataset.name);
   out.messages = [...document.querySelectorAll('.popover')].filter(p => p.offsetParent)
       .map(p => p.innerText.trim()).filter(Boolean);
@@ -189,10 +194,6 @@ class EspoCRM:
         await box.evaluate("e => e.blur()")
         await self.page.wait_for_timeout(150)
         return await box.input_value()
-
-    async def read_field(self, name: str) -> str | None:
-        loc = self.page.locator(TEXT_FIELDS[name])
-        return await loc.input_value() if await loc.count() else None
 
     # Extra email / phone rows: EspoCRM adds a row with the "+" button under the first one.
     ROWS = {

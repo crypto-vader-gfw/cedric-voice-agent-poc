@@ -51,7 +51,7 @@ class SpeechTracker(FrameProcessor):
         self._changed.clear()
         try:
             await asyncio.wait_for(self._changed.wait(), timeout)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             pass
 
     async def wait_until_quiet(self, starts_before: int, text: str = "", settle: float = 0.35) -> None:

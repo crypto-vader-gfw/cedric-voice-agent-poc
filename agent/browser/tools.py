@@ -5,9 +5,6 @@ returns facts plus a fresh state summary, so the model never has to guess.
 from __future__ import annotations
 
 import asyncio
-
-from agent.dates import iso_to_ui, spoken_date, ui_to_iso
-from agent.speech_text import written_phone
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -15,6 +12,8 @@ from typing import Any
 from loguru import logger
 
 from agent.browser.espocrm import BrowserActionError, EspoCRM
+from agent.dates import iso_to_ui, spoken_date, ui_to_iso
+from agent.speech_text import written_phone
 from agent.state import ESPO_TEXT_FIELDS, FIELD_LABELS, PHONE_TYPES, TITLE_OPTIONS, CallState, FieldStatus
 
 Notify = Callable[[str, dict[str, Any]], Awaitable[None]]
@@ -31,20 +30,6 @@ async def _no_speak(_text: str) -> None:
 
 def _digits(value: str) -> str:
     return "".join(c for c in value if c.isdigit())
-
-
-def _spoken_phone(value: str) -> str:
-    """Read a phone number in groups, e.g. "plus 1, 4 1 5, 5 5 5, 0 1 3 4"."""
-    plus = value.startswith("+")
-    d = "".join(c for c in value if c.isdigit())
-    if plus and d.startswith("1") and len(d) == 11:
-        groups = [d[0], d[1:4], d[4:7], d[7:]]
-    elif len(d) == 10:
-        groups = [d[:3], d[3:6], d[6:]]
-    else:
-        groups = [d[i:i + 3] for i in range(0, len(d), 3)]
-    head = "plus " if plus else ""
-    return head + ", ".join(" ".join(g) for g in groups)
 
 
 def spoken(field: str, value: str) -> str:
@@ -109,15 +94,6 @@ class BrowserTools:
             return None
 
     # ---- actions -------------------------------------------------------
-    async def open_create_form(self) -> dict[str, Any]:
-        async def go():
-            await self.crm.open_create_form()
-            for f in self.state.fields.values():  # a fresh form is empty
-                if f.status in (FieldStatus.TYPED, FieldStatus.MISMATCH):
-                    f.status = FieldStatus.HEARD
-            return self._result(True, screen="Create Contact form is open", next_field=self._next())
-        return await self._run("open_create_form", {}, go)
-
     async def fill_form(self) -> dict[str, Any]:
         """Open the form if needed, then type every field still to type, narrating each.
 
@@ -137,9 +113,7 @@ class BrowserTools:
             if not self.crm.on_create_form():
                 await self._say_while("Contacts live under Contacts in the left menu. I'm opening it and clicking Create Contact.",
                                       self.crm.open_create_form())
-                for f in self.state.fields.values():  # a fresh form is empty
-                    if f.status in (FieldStatus.TYPED, FieldStatus.MISMATCH):
-                        f.status = FieldStatus.HEARD
+                self.state.form_cleared()
             for field in list(self.state.to_type()):
                 if self.state.interrupted:
                     return self._result(True, stopped_because="the visitor spoke", typed_now=typed,
@@ -230,51 +204,20 @@ class BrowserTools:
             return {"ok": True}
         return self._result(False, field=field, page_shows=shown, note="The page shows something different.")
 
-    def _next(self) -> str | None:
-        todo = self.state.to_type()
-        return todo[0] if todo else None
-
-    async def fill_field(self, field: str) -> dict[str, Any]:
-        async def go():
-            f = self.state.fields.get(field)
-            if f is None:
-                return self._result(False, error=f"unknown field {field}")
-            if not self.crm.on_create_form():
-                await self.crm.open_create_form()
-            label = FIELD_LABELS[field]
-            if not f.value:
-                return self._result(False, error=f"no value for {label}; ask the visitor or skip it")
-            if field == "account":
-                res = await self.crm.set_account(f.value)
-                if res["status"] == "selected":
-                    self.state.mark_typed(field, res["value"])
-                    return self._result(True, field=field, typed=res["value"], next_field=self._next())
-                if res["status"] == "ambiguous":
-                    return self._result(False, field=field, ambiguous=res["options"],
-                                        note="Several companies match. Ask which one; then set_field and fill again.")
-                if res["status"] == "not_found":
-                    return self._result(False, field=field, not_found=f.value,
-                                        note="No company with that name exists in the demo. Ask for another, or leave the company empty.")
-                return self._result(False, field=field, mismatch=res)
-            espo = ESPO_TEXT_FIELDS[field]
-            shown = await self.crm.set_text(espo, f.value, caption=f"{label.capitalize()}: {f.value}")
-            if shown != f.value:  # retry once
-                shown = await self.crm.set_text(espo, f.value, caption=f"{label.capitalize()}: {f.value}")
-            self.state.mark_typed(field, shown)
-            if self.state.fields[field].status == FieldStatus.TYPED:
-                return self._result(True, field=field, typed=shown, next_field=self._next())
-            return self._result(False, field=field, page_shows=shown, note="The page shows something different.")
-        return await self._run("fill_field", {"field": field}, go)
-
     async def read_form(self) -> dict[str, Any]:
         async def go():
             if not self.crm.on_create_form():
                 return self._result(False, error="The create form is not open", screen=await self.crm.read_screen())
             form = await self.crm.read_form()
-            page = {
-                "first_name": form.get("firstName"), "last_name": form.get("lastName"),
-                "account": ", ".join(form.get("accounts") or []), "email": form.get("emailAddress"),
-                "phone": form.get("phoneNumber"), "description": form.get("description"),
+            emails, phones, types = form.get("emails") or [], form.get("phones") or [], form.get("phoneTypes") or []
+            page = {name: form.get(espo) for name, espo in ESPO_TEXT_FIELDS.items()}
+            page |= {
+                "title": form.get("salutationName"),
+                "account": ", ".join(form.get("accounts") or []),
+                "email_2": emails[1] if len(emails) > 1 else None,
+                "phone_2": phones[1] if len(phones) > 1 else None,
+                "phone_type": types[0] if phones and phones[0] else None,
+                "phone_2_type": types[1] if len(phones) > 1 and phones[1] else None,
             }
             return self._result(True, page={k: v for k, v in page.items() if v}, errors=form.get("messages"))
         return await self._run("read_form", {}, go)
@@ -313,20 +256,11 @@ class BrowserTools:
             return self._result(False, verified=False, mismatches=mismatches, **facts)
         return self._result(True, verified=True, **facts)
 
-    async def verify_record(self) -> dict[str, Any]:
-        async def go():
-            if not self.state.record_id:
-                return self._result(False, error="Nothing has been saved yet in this contact.")
-            return await self._verify(self.state.record_id)
-        return await self._run("verify_record", {}, go)
-
     async def cancel_contact(self) -> dict[str, Any]:
         async def go():
             was_on_form = self.crm.on_create_form()
             await self.crm.cancel()
-            for f in self.state.fields.values():
-                if f.status in (FieldStatus.TYPED, FieldStatus.MISMATCH):
-                    f.status = FieldStatus.HEARD
+            self.state.form_cleared()
             return self._result(True, cancelled=was_on_form, saved=False, note="Nothing was saved.")
         return await self._run("cancel_contact", {}, go)
 

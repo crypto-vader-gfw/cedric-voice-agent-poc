@@ -11,14 +11,6 @@ from loguru import logger
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.flows import FlowManager
 from pipecat.frames.frames import EndFrame, InterruptionFrame, TTSSpeakFrame
-
-from pipecat.turns.user_mute import MuteUntilFirstBotCompleteUserMuteStrategy
-from pipecat.turns.user_start import MinWordsUserTurnStartStrategy
-from pipecat.turns.user_turn_strategies import UserTurnStrategies
-
-from agent.echo_filter import EchoFilter
-from agent.speech_text import tts_transform
-from agent.speech_tracker import SpeechTracker
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_context import LLMContext
@@ -31,6 +23,9 @@ from pipecat.processors.frameworks.rtvi.processor import RTVIProcessor
 from pipecat.services.deepgram.stt import DeepgramSTTService
 from pipecat.services.elevenlabs.tts import ElevenLabsTTSService
 from pipecat.transports.daily.transport import DailyParams, DailyTransport
+from pipecat.turns.user_mute import MuteUntilFirstBotCompleteUserMuteStrategy
+from pipecat.turns.user_start import MinWordsUserTurnStartStrategy
+from pipecat.turns.user_turn_strategies import UserTurnStrategies
 from pipecat.workers.runner import WorkerRunner
 
 from agent import tracing
@@ -40,9 +35,12 @@ from agent.browser.screencast import Screencast
 from agent.browser.tools import BrowserTools
 from agent.claim_guard import ClaimGuard
 from agent.config import Settings, load_settings
+from agent.echo_filter import EchoFilter
 from agent.flows import CedricFlow
 from agent.interrupts import InterruptWatcher
 from agent.services import make_llm
+from agent.speech_text import tts_transform
+from agent.speech_tracker import SpeechTracker
 from agent.state import CallState
 
 ELEVENLABS_MODEL = "eleven_flash_v2_5"  # ElevenLabs' lowest-latency model
@@ -115,7 +113,6 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
         crm_holder.update(crm=crm, cast=cast)
 
     browser_task = asyncio.create_task(start_browser())
-    flow_holder: dict[str, Any] = {}
     idle_count = 0
     ended = asyncio.Event()
     end_reason = {"reason": "agent_ended"}
@@ -153,7 +150,6 @@ async def run_call(room_url: str, token: str | None, settings: Settings | None =
         tools = BrowserTools(crm, state, notify=notify, tracer=tracer, speak=speak)
         flow = CedricFlow(state, tools)
         fm = FlowManager(llm=llm, context_aggregator=agg, worker=worker, transport=transport)
-        flow_holder.update(flow=flow, fm=fm)
         await notify("browser_ready", {})
         await notify("chips", {"chips": ["Go ahead", "Use my own details"]})
         await fm.initialize(flow.greet_node())

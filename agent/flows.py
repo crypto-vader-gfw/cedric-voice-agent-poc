@@ -4,7 +4,7 @@ greet → collect → navigate → fill → review → done (→ collect for ano
 Global functions in every node: get_status, read_screen, cancel_contact, out_of_scope, end_call.
 
 Deviation from spec §7.1: save_contact saves *and* verifies by record ID in one call (one
-model round-trip less); verify_record stays available for status questions.
+model round-trip less).
 """
 
 from __future__ import annotations
@@ -15,6 +15,9 @@ from typing import Any
 from pipecat.flows import FlowManager, FlowsFunctionSchema, NodeConfig
 
 from agent import prompts
+from agent.browser.tools import BrowserTools
+from agent.speech_normalise import normalise
+from agent.state import FIELD_LABELS, FIELD_ORDER, SAMPLE_CONTACT, CallState, FieldStatus
 
 CHIPS: dict[str, list[str]] = {
     "greet": ["Go ahead", "Use my own details", "What fields are there?"],
@@ -25,9 +28,6 @@ CHIPS: dict[str, list[str]] = {
     "cancelled": ["Use the sample", "Finish"],
     "end": [],
 }
-from agent.browser.tools import BrowserTools
-from agent.speech_normalise import normalise
-from agent.state import FIELD_LABELS, FIELD_ORDER, SAMPLE_CONTACT, CallState, FieldStatus
 
 FIELD_ENUM = list(FIELD_ORDER)
 

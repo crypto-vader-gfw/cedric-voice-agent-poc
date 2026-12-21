@@ -57,25 +57,35 @@ async def test_account_not_found(espo):
     assert (await espo.set_account("Zzqx Nonexistent Corp"))["status"] == "not_found"
 
 
+# The save test must not look like an earlier record, or EspoCRM shows its duplicate warning:
+# the all-fields tests already saved "Jane <run tag>", and the shared demo may hold any fixed email.
+FIRST = "Jill"
+
+
+def _email(last_name: str) -> str:
+    """Unique per run."""
+    return f"{last_name.lower()}@example.com"
+
+
 async def test_save_and_verify_by_id(espo, last_name):
     await espo.open_create_form()  # leaves the dirty form (confirms the dialog)
-    await espo.set_text("firstName", "Jane")
+    await espo.set_text("firstName", FIRST)
     await espo.set_text("lastName", last_name)
-    await espo.set_text("emailAddress", "jane.doe@example.com")
+    await espo.set_text("emailAddress", _email(last_name))
     await espo.set_account("Stratabiz")
     result = await espo.save()
     assert result.status == "saved", result
     espo.created_ids.append(result.record_id)
     rec = await espo.read_record(result.record_id)
-    assert rec["firstName"] == "Jane" and rec["lastName"] == last_name
-    assert rec["account"] == "Stratabiz" and rec["emailAddress"] == "jane.doe@example.com"
+    assert rec["firstName"] == FIRST and rec["lastName"] == last_name
+    assert rec["account"] == "Stratabiz" and rec["emailAddress"] == _email(last_name)
 
 
 async def test_duplicate_dialog_then_cancel(espo, last_name):
     await espo.open_create_form()
-    await espo.set_text("firstName", "Jane")
+    await espo.set_text("firstName", FIRST)
     await espo.set_text("lastName", last_name)
-    await espo.set_text("emailAddress", "jane.doe@example.com")
+    await espo.set_text("emailAddress", _email(last_name))
     result = await espo.save()
     assert result.status == "duplicate", result
     assert "already exist" in result.dialog_text
